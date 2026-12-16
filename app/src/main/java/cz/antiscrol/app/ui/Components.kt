@@ -2,6 +2,7 @@ package cz.antiscrol.app.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,20 +50,19 @@ data class FeedUi(val enabled: Boolean, val open: Boolean, val remainingSeconds:
 
 // ---------------------------------------------------------------------- brand
 
-/** The app's mark: the launcher symbol on a green disc. */
+/** The app's mark: the launcher icon (story ring with a pause sign). */
 @Composable
 fun LogoMark(size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.3f))
-            .background(Color(0xFF1F5E4E)),
+            .background(Color(0xFF15302A)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        Image(
             painter = painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
-            tint = Color.White,
             modifier = Modifier.requiredSize(size * 1.5f),
         )
     }
