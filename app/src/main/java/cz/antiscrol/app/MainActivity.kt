@@ -144,7 +144,10 @@ class MainActivity : ComponentActivity(), WebController.Host {
                     onTab = ::onTab,
                     onOpenFeed = ::openFeed,
                     onCloseFeed = { closeFeed(announce = false) },
-                    onStartLogin = { loginStarted = true },
+                    onStartLogin = {
+                        loginStarted = true
+                        controller.openLogin()
+                    },
                     settingsContent = {
                         SettingsScreen(
                             feed = feedBudget,

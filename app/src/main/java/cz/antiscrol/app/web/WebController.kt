@@ -165,6 +165,13 @@ class WebController(
         navigate(guard.policy.homeUrl)
     }
 
+    /** Straight to the login form (signed out, "/" is a landing page with an "Open app" button). */
+    fun openLogin() {
+        blockedVisible = false
+        pendingAddStory = false
+        webView.loadUrl(guard.policy.homeUrl.trimEnd('/') + "/accounts/login/")
+    }
+
     fun openMessages() {
         pendingAddStory = false
         navigate(guard.policy.directUrl)
