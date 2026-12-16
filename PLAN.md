@@ -233,9 +233,15 @@ Instagramu, chybí možnost povolit si feed na omezený čas, vzhled by chtěl v
 | Přidání story | „+ Story“ teď na kroužek „Váš příběh“ klepne skutečným dotykovým eventem (stránka otevře výběr souboru jen po opravdovém klepnutí). Neověřeno s účtem. |
 | Design | Nové barvy (lesní zelená na teplém podkladu, jantarová pro časovač), vlastní spodní lišta s ikonami, uvítací a načítací obrazovka, nastavení v kartách, nové překrytí feedu. |
 
-Ověření 0.2.0: unit testy `core` (35), `tools/inject-test.js` (65 kontrol včetně režimu feedu,
+Ověření 0.2.x: unit testy `core` (35), `tools/inject-test.js` (65 kontrol včetně režimu feedu,
 skryté lišty, rychlého přepínání záložek a hledání kroužku „Váš příběh“), sestavení v CI a smoke
-test na emulátoru bez přihlášení. S přihlášeným účtem znovu neověřeno.
+test na emulátoru bez přihlášení (uvítací obrazovka, přímý přechod na přihlašovací formulář,
+nastavení s limitem feedu, všechny blokace). Běh pro 0.2.0 prošel celý; v dalších bězích se znovu
+zasekával launcher emulátoru a polykal klepnutí, test proto teď klepnutí opakuje. S přihlášeným
+účtem neověřeno.
+
+Odolnost: když systém ukončí vykreslovací proces stránky (typicky kvůli paměti), aplikace se
+znovu spustí místo pádu (`onRenderProcessGone`).
 
 ### Vydání nové verze
 
