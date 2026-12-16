@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -67,6 +68,9 @@ class WebController(
         fun onWebPermissionRequest(request: PermissionRequest)
         fun openExternal(url: String)
         fun showMessage(text: String)
+
+        /** The page's renderer process died (e.g. killed for memory); the WebView is unusable. */
+        fun onRendererGone()
     }
 
     /** The "Tohle je zablokované" screen is showing. */
@@ -558,6 +562,13 @@ class WebController(
                 // Give the page a moment to render the stories row.
                 mainHandler.postDelayed({ triggerAddStory() }, 1500)
             }
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // Without this the whole app would be killed together with the page.
+            android.util.Log.w("AntiScrol", "renderer gone (crashed=${detail.didCrash()})")
+            mainHandler.post { host.onRendererGone() }
+            return true
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {

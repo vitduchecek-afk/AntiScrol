@@ -98,6 +98,17 @@ expect_log() { if app_log | grep -qF "$1"; then ok "log has \"$1\""; else bad "l
 
 test_command() { adb shell am start -n "$ACTIVITY" --es antiscrol.test "$1" > /dev/null; }
 
+# Taps <text> until <gone> is no longer on screen (a frozen launcher can swallow a tap).
+tap_until_gone() {
+  for _ in 1 2 3; do
+    dump_ui || return 1
+    on_screen "$2" || return 0
+    tap_text_quiet "$1"; sleep 6
+  done
+  dump_ui
+  ! on_screen "$2"
+}
+
 note "device"
 sleep 20   # let the freshly booted launcher settle
 adb shell getprop ro.build.version.release | sed 's/^/  Android /'
@@ -111,6 +122,11 @@ adb shell am start -W -n "$ACTIVITY" | grep -E "Status|TotalTime" | sed 's/^/  /
 sleep 30
 expect_alive "30 s after start"
 expect_no_crash "after start"
+if [[ -z "$(adb shell pidof $PKG | tr -d '\r')" ]]; then
+  echo "  app log before it went away:"; adb logcat -d | grep -iE "antiscrol|chromium|lowmemorykiller|am_kill|renderer" | tail -30 | sed 's/^/      | /'
+  echo "  (starting it again so that the rest of the test means something)"
+  adb shell am start -W -n "$ACTIVITY" > /dev/null; sleep 25
+fi
 dump_ui
 screenshot release-start
 echo "  what is on screen:"; show_ui
@@ -120,8 +136,8 @@ expect_on_screen "Stories a zprávy."
 expect_not_on_screen "Nastavení"
 
 note "part 1: sign-in page"
-tap_text "Přihlásit se"; sleep 12; dump_ui; screenshot login
-expect_not_on_screen "Stories a zprávy."
+if tap_until_gone "Přihlásit se" "Stories a zprávy."; then ok "the welcome screen leads to the sign-in page"; else bad "the welcome screen did not go away"; fi
+sleep 6; dump_ui; screenshot login
 expect_alive "after opening the sign-in page"
 echo "  what is on screen:"; show_ui
 expect_no_crash "after opening the sign-in page"
@@ -140,7 +156,8 @@ sleep 30
 expect_alive "debug build started"
 dump_ui; screenshot debug-start
 echo "  what is on screen:"; show_ui
-tap_text "Přihlásit se"; sleep 6
+test_command "login"; sleep 4; dump_ui
+expect_not_on_screen "Stories a zprávy."
 
 note "part 2: settings (opened through the debug hook, the tabs are hidden while signed out)"
 test_command "settings"; sleep 4; dump_ui; screenshot settings

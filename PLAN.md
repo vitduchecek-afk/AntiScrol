@@ -151,13 +151,13 @@ Ke stažení: <https://github.com/vitduchecek-afk/AntiScrol/releases/latest/down
 
 | Část plánu | Stav | Kde |
 |---|---|---|
-| Spodní navigace Stories / Zprávy / + Story (+ Nastavení) | hotovo | `app/…/ui/Screens.kt` |
+| Spodní navigace Stories / Zprávy / + Story (+ Nastavení) | hotovo | `app/…/ui/Components.kt`, `MainScreen.kt` |
 | WebView s instagram.com, přihlášení na stránce, session v cookies | hotovo | `app/…/web/WebController.kt` |
-| Filtr URL (tabulka 3.1) jako čistá Kotlin třída | hotovo, 27 unit testů | `core/…/UrlPolicy.kt`, `NavGuard.kt` |
+| Filtr URL (tabulka 3.1) jako čistá Kotlin třída | hotovo, 35 unit testů (včetně limitu feedu) | `core/…/UrlPolicy.kt`, `NavGuard.kt` |
 | Hlídání navigace uvnitř stránky (`pushState`/`replaceState`) | hotovo | `app/src/main/assets/antiscrol.js` |
 | Skrytí feedu, zámek scrollu, bezpečný režim | hotovo | `antiscrol.js` + `docs/rules.json` |
 | Reel/příspěvek jen ze zpráv, bez přechodu na další | hotovo | `UrlPolicy.kt`, `antiscrol.js` |
-| Obrazovka „Tohle je zablokované 🙂“ | hotovo | `Screens.kt` |
+| Obrazovka „Tohle je zablokované 🙂“ | hotovo | `ui/Components.kt` |
 | Výběr souboru + fotoaparát pro story | hotovo | `MainActivity.kt` |
 | Pravidla v `rules.json`, přibalená + stahovaná z GitHub Pages | hotovo (Pages je potřeba zapnout) | `docs/rules.json`, `RulesRepository.kt` |
 | Přepínač profilů v nastavení (DataStore) | hotovo | `SettingsStore.kt` |
@@ -218,10 +218,29 @@ je, a případně načte úvodní stránku.
 6. jestli Instagram nepoužívá další adresy, které teď končí na obrazovce „zablokováno“,
 7. jestli Meta přihlášení z WebView po čase neomezí.
 
+### Verze 0.2.0 – úpravy po prvním vyzkoušení v telefonu
+
+Zpětná vazba: přihlášení je neohrabané, aplikace se seká, na profilu je vidět spodní lišta
+Instagramu, chybí možnost povolit si feed na omezený čas, vzhled by chtěl vylepšit.
+
+| Požadavek | Co se udělalo |
+|---|---|
+| Přihlášení automaticky z aplikace Instagram | **Nejde.** Android aplikace izoluje (každá má svoje cookies) a Instagram přihlášení jiným aplikacím nepředává. Místo toho: uvítací obrazovka s vysvětlením, zapnuté automatické vyplňování hesel (Google, Bitwarden…), session se zapíše na disk hned po přihlášení, takže se přihlašuje jen jednou. |
+| Rychlost | Skript na stránce už nepočítá rozložení při každé změně (max. ~6× za s), dotykový posluchač, který brzdí scroll, je připojený jen tam, kde se scroll zamyká, a časovač běží 1× za s a v pozadí stojí. Záložky přepínají pohled přes vlastní odkazy stránky místo načítání celé stránky znovu. WebView předkresluje i mimo obrazovku. Úvodní obrazovka místo bílé při startu. |
+| Spodní lišta Instagramu na profilu | Skrytá ve všech režimech (hledá se lišta připevněná dole s odkazy na záložky; selektor jde doplnit v `rules.json` → `selectors.bottomNav`). Na profilu jsou skryté i záložky Reels a Označení. |
+| Reel z profilu | Ponecháno: se zapnutými profily jde otevřít jeden příspěvek/reel z mřížky, bez posunu na další. |
+| Limit feedu | Nastavení → „Denní čas na feed“: úplně skrytý (výchozí) / 5 / 10 / 15 / 30 / 60 min. Feed se otevře tlačítkem na stránce Stories, odpočet běží jen s otevřeným feedem, zavře se při vypršení, při odchodu z aplikace a při přepnutí na Zprávy. Nuluje se o půlnoci. Explore a Reels zůstávají zablokované i s otevřeným feedem. |
+| Přidání story | „+ Story“ teď na kroužek „Váš příběh“ klepne skutečným dotykovým eventem (stránka otevře výběr souboru jen po opravdovém klepnutí). Neověřeno s účtem. |
+| Design | Nové barvy (lesní zelená na teplém podkladu, jantarová pro časovač), vlastní spodní lišta s ikonami, uvítací a načítací obrazovka, nastavení v kartách, nové překrytí feedu. |
+
+Ověření 0.2.0: unit testy `core` (35), `tools/inject-test.js` (65 kontrol včetně režimu feedu,
+skryté lišty, rychlého přepínání záložek a hledání kroužku „Váš příběh“), sestavení v CI a smoke
+test na emulátoru bez přihlášení. S přihlášeným účtem znovu neověřeno.
+
 ### Vydání nové verze
 
 Tag nejde z cloudové relace pushnout přes git. Vydání dělá workflow *Android build* spuštěný
-ručně (Actions → Android build → Run workflow) s vyplněným `release_tag`, např. `v0.1.3`.
+ručně (Actions → Android build → Run workflow) s vyplněným `release_tag`, např. `v0.2.1`.
 
 ### Zapnutí vzdálených pravidel
 

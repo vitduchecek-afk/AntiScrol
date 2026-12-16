@@ -114,11 +114,21 @@ class MainActivity : ComponentActivity(), WebController.Host {
                 val welcomeVisible = !controller.loggedIn && !loginStarted && controller.firstPageShown
                 BackHandler(enabled = true) {
                     when {
-                        welcomeVisible -> moveTaskToBack(true)
-                        settingsVisible -> settingsVisible = false
-                        controller.handleBack() -> Unit // Handled inside the WebView.
-                        !controller.loggedIn && loginStarted -> loginStarted = false
-                        else -> moveTaskToBack(true)
+                        welcomeVisible -> {
+                            moveTaskToBack(true)
+                        }
+                        settingsVisible -> {
+                            settingsVisible = false
+                        }
+                        controller.handleBack() -> {
+                            // Handled inside the WebView.
+                        }
+                        !controller.loggedIn && loginStarted -> {
+                            loginStarted = false
+                        }
+                        else -> {
+                            moveTaskToBack(true)
+                        }
                     }
                 }
                 MainScreen(
@@ -176,7 +186,12 @@ class MainActivity : ComponentActivity(), WebController.Host {
         if (!BuildConfig.DEBUG) return
         val command = intent?.getStringExtra("antiscrol.test") ?: return
         when {
-            command == "settings" -> settingsVisible = true
+            command == "settings" -> {
+                settingsVisible = true
+            }
+            command == "login" -> {
+                loginStarted = true
+            }
             command.startsWith("feedlimit:") -> changeFeedLimit(command.substringAfter(':').toIntOrNull() ?: 0)
             else -> controller.runTestCommand(command)
         }
@@ -304,6 +319,11 @@ class MainActivity : ComponentActivity(), WebController.Host {
 
     override fun showMessage(text: String) {
         messages.tryEmit(text)
+    }
+
+    override fun onRendererGone() {
+        // Start over with a fresh WebView; the session cookies are on disk.
+        if (!isFinishing && !isDestroyed) recreate()
     }
 
     override fun openExternal(url: String) {
