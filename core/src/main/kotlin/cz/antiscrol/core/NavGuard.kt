@@ -80,7 +80,11 @@ class NavGuard(
     fun encode(decision: Decision): String = when (decision) {
         is Decision.Allow -> when (decision.category) {
             // Logged out, "/" is the login page: it must stay scrollable and uncovered.
-            Category.HOME -> if (isLoggedIn()) "allow:home" else "allow:plain"
+            Category.HOME -> when {
+                !isLoggedIn() -> "allow:plain"
+                policy.feedOpen -> "allow:feed"
+                else -> "allow:home"
+            }
             Category.STORIES -> "allow:stories"
             Category.DIRECT -> "allow:direct"
             Category.CREATE -> "allow:create"

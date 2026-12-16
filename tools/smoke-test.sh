@@ -114,26 +114,17 @@ expect_no_crash "after start"
 dump_ui
 screenshot release-start
 echo "  what is on screen:"; show_ui
-for tab in "Stories" "Zprávy" "+ Story" "Nastavení"; do expect_on_screen "$tab"; done
+# Signed out, the app opens on its welcome screen; the tabs appear only after signing in.
+expect_on_screen "Přihlásit se"
+expect_on_screen "Stories a zprávy."
+expect_not_on_screen "Nastavení"
 
-note "part 1: settings"
-tap_text "Nastavení"; sleep 3; dump_ui; screenshot settings
-expect_on_screen "Povolit profily"
-expect_on_screen "Odhlásit a smazat data"
-tap_text "Povolit profily"; sleep 4
-expect_alive "after switching profiles on"
-dump_ui; tap_text "Povolit profily"; sleep 4
-
-note "part 1: tabs"
-dump_ui; tap_text "Zprávy"; sleep 15; dump_ui; screenshot messages-tab
-expect_not_on_screen "Povolit profily"
-expect_alive "after the messages tab"
+note "part 1: sign-in page"
+tap_text "Přihlásit se"; sleep 12; dump_ui; screenshot login
+expect_not_on_screen "Stories a zprávy."
+expect_alive "after opening the sign-in page"
 echo "  what is on screen:"; show_ui
-tap_text "+ Story"; sleep 12; dump_ui; screenshot add-story-tab
-expect_alive "after the + Story tab"
-tap_text "Stories"; sleep 10
-expect_alive "after the stories tab"
-expect_no_crash "after using the tabs"
+expect_no_crash "after opening the sign-in page"
 
 note "part 1: the release APK ignores the test hook"
 adb logcat -c
@@ -149,6 +140,19 @@ sleep 30
 expect_alive "debug build started"
 dump_ui; screenshot debug-start
 echo "  what is on screen:"; show_ui
+tap_text "Přihlásit se"; sleep 6
+
+note "part 2: settings (opened through the debug hook, the tabs are hidden while signed out)"
+test_command "settings"; sleep 4; dump_ui; screenshot settings
+expect_on_screen "Denní čas na feed"
+expect_on_screen "Profily kamarádů"
+expect_on_screen "Odhlásit a smazat data"
+tap_text "15 min"; sleep 3; dump_ui
+expect_on_screen "Dnes využito"
+tap_text "Úplně skrytý"; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 3; dump_ui
+expect_not_on_screen "Denní čas na feed"
+expect_alive "after the settings"
 
 test_command "state"; sleep 3
 echo "  page script state:"; app_log | grep "page: state" | tail -1 | sed 's/^/      | /'
@@ -173,7 +177,6 @@ test_command "push:/reel/SMOKETEST/"; sleep 5; dump_ui
 expect_on_screen "Tohle je zablokované"
 adb shell input keyevent KEYCODE_BACK; sleep 6; dump_ui
 expect_not_on_screen "Tohle je zablokované"
-expect_on_screen "Stories"
 expect_alive "after the back button on the blocked screen"
 
 note "part 2: page load of /reels/ (link click / location change)"

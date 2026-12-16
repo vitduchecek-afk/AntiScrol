@@ -1,12 +1,20 @@
 {
   "schema": 1,
-  "version": 1,
+  "version": 2,
   "policy": {
     "homeUrl": "https://www.instagram.com/",
     "directUrl": "https://www.instagram.com/direct/inbox/",
-    "appHosts": ["www.instagram.com", "instagram.com"],
+    "appHosts": [
+      "www.instagram.com",
+      "instagram.com"
+    ],
     "authHosts": [
-      { "host": "accountscenter.instagram.com", "patterns": ["^/.*$"] },
+      {
+        "host": "accountscenter.instagram.com",
+        "patterns": [
+          "^/.*$"
+        ]
+      },
       {
         "host": "www.facebook.com",
         "patterns": [
@@ -48,29 +56,125 @@
           "^/fxcal(?:/.*)?$"
         ]
       },
-      { "category": "HOME", "patterns": ["^/$"] },
-      { "category": "STORIES", "patterns": ["^/stories/.+$"] },
-      { "category": "DIRECT", "patterns": ["^/direct(?:/.*)?$"] },
-      { "category": "CREATE", "patterns": ["^/create(?:/.*)?$"] },
+      {
+        "category": "HOME",
+        "patterns": [
+          "^/$"
+        ]
+      },
+      {
+        "category": "STORIES",
+        "patterns": [
+          "^/stories/.+$"
+        ]
+      },
+      {
+        "category": "DIRECT",
+        "patterns": [
+          "^/direct(?:/.*)?$"
+        ]
+      },
+      {
+        "category": "CREATE",
+        "patterns": [
+          "^/create(?:/.*)?$"
+        ]
+      },
       {
         "category": "CONTENT",
         "patterns": [
           "^/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel|tv)/([A-Za-z0-9_-]+)(?:/(?:comments|liked_by|c/[0-9]+))?/?$"
         ]
       },
-      { "category": "BLOCKED", "patterns": ["^/reels/?$", "^/explore(?:/.*)?$"] },
-      { "category": "REELS_VIEWER", "patterns": ["^/reels/([A-Za-z0-9_-]+)/?$"] },
-      { "category": "PROFILE", "patterns": ["^/([A-Za-z0-9._]{1,30})/?$"] }
+      {
+        "category": "BLOCKED",
+        "patterns": [
+          "^/reels/?$",
+          "^/explore(?:/.*)?$"
+        ]
+      },
+      {
+        "category": "REELS_VIEWER",
+        "patterns": [
+          "^/reels/([A-Za-z0-9_-]+)/?$"
+        ]
+      },
+      {
+        "category": "PROFILE",
+        "patterns": [
+          "^/([A-Za-z0-9._]{1,30})/?$"
+        ]
+      }
     ],
     "reservedSegments": [
-      "p", "reel", "reels", "tv", "explore", "direct", "stories", "accounts", "challenge",
-      "create", "auth_platform", "about", "legal", "privacy", "terms", "consent", "fxcal",
-      "api", "graphql", "ajax", "web", "static", "data", "logging", "developer", "developers",
-      "directory", "emails", "press", "download", "session", "oauth", "notifications",
-      "your_activity", "archive", "saved", "settings", "lite", "topics", "locations", "tags",
-      "hashtag", "popular", "nametag", "qr", "invites", "help", "blog", "jobs", "ads", "shop",
-      "shopping", "music", "audio", "igtv", "live", "search", "threads", "meta", "family_center",
-      "n", "_n", "_u", "ar", "e", "r", "s", "v"
+      "p",
+      "reel",
+      "reels",
+      "tv",
+      "explore",
+      "direct",
+      "stories",
+      "accounts",
+      "challenge",
+      "create",
+      "auth_platform",
+      "about",
+      "legal",
+      "privacy",
+      "terms",
+      "consent",
+      "fxcal",
+      "api",
+      "graphql",
+      "ajax",
+      "web",
+      "static",
+      "data",
+      "logging",
+      "developer",
+      "developers",
+      "directory",
+      "emails",
+      "press",
+      "download",
+      "session",
+      "oauth",
+      "notifications",
+      "your_activity",
+      "archive",
+      "saved",
+      "settings",
+      "lite",
+      "topics",
+      "locations",
+      "tags",
+      "hashtag",
+      "popular",
+      "nametag",
+      "qr",
+      "invites",
+      "help",
+      "blog",
+      "jobs",
+      "ads",
+      "shop",
+      "shopping",
+      "music",
+      "audio",
+      "igtv",
+      "live",
+      "search",
+      "threads",
+      "meta",
+      "family_center",
+      "n",
+      "_n",
+      "_u",
+      "ar",
+      "e",
+      "r",
+      "s",
+      "v"
     ]
   },
   "ui": {
@@ -79,23 +183,55 @@
       "home": "article{visibility:hidden!important}html,body{overflow:hidden!important;overscroll-behavior:none!important}",
       "reelsViewer": "html,body{overflow:hidden!important;overscroll-behavior:none!important}",
       "content": "html,body{overscroll-behavior:none!important}",
-      "blocked": "html{visibility:hidden!important}"
+      "blocked": "html{visibility:hidden!important}",
+      "feed": "html,body{overscroll-behavior-y:none!important}",
+      "profile": "a[href$=\"/reels/\"],a[href$=\"/tagged/\"]{display:none!important}"
     },
     "selectors": {
-      "storyTray": ["main [role=\"menu\"]", "[role=\"menu\"]"],
-      "dialog": ["[role=\"dialog\"]"],
-      "leak": ["article", "img", "video"],
-      "addStory": []
+      "storyTray": [
+        "main [role=\"menu\"]",
+        "[role=\"menu\"]"
+      ],
+      "dialog": [
+        "[role=\"dialog\"]"
+      ],
+      "leak": [
+        "article",
+        "img",
+        "video"
+      ],
+      "addStory": [],
+      "bottomNav": []
     },
     "contentLinkPattern": "/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)",
     "addStoryTextPattern": "your story|add to (?:your )?story|new story|váš příběh|tvůj příběh|vaše stories|přidat do příběhu|přidat příběh",
-    "lockScrollModes": ["home", "reelsViewer"],
+    "lockScrollModes": [
+      "home",
+      "reelsViewer"
+    ],
     "safeTopPx": 56,
     "trayPadPx": 30,
     "leakMinWidthRatio": 0.45,
     "texts": {
-      "cover": "Feed je skrytý. Tady scrollování končí 🙂",
+      "coverTitle": "Tady scrollování končí",
+      "cover": "Feed je skrytý. Stories máš nahoře, zprávy dole 🙂",
       "coverSafe": "Feed je skrytý (bezpečný režim – lištu stories se nepodařilo najít)."
-    }
+    },
+    "navLinkHrefs": [
+      "/",
+      "/explore/",
+      "/reels/",
+      "/direct/inbox/"
+    ],
+    "hideNavModes": [
+      "home",
+      "feed",
+      "stories",
+      "direct",
+      "create",
+      "profile",
+      "content",
+      "reelsViewer"
+    ]
   }
 }

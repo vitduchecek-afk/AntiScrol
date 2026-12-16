@@ -117,6 +117,31 @@ class UrlPolicyTest {
         assertEquals(allow(Category.REELS_VIEWER, "AAA"), policy.decide("$ig/reels/AAA/", first))
     }
 
+    // --- feed with a daily time limit ----------------------------------------------------
+
+    @Test
+    fun postsFromTheFeedAreAllowedOnlyWhileTheFeedIsOpen() {
+        val open = policy.with(feedOpen = true)
+        assertBlocked("$ig/p/AAA/", from = home)
+        assertEquals(allow(Category.CONTENT, "AAA"), open.decide("$ig/p/AAA/", home))
+        assertEquals(allow(Category.CONTENT, "AAA"), open.decide("$ig/p/AAA/comments/", home))
+        assertEquals(allow(Category.REELS_VIEWER, "AAA"), open.decide("$ig/reels/AAA/", home))
+        // Explore and the Reels tab stay blocked even with the feed open.
+        assertBlocked("$ig/explore/", from = home, p = open)
+        assertBlocked("$ig/reels/", from = home, p = open)
+        // Still no hopping from one post to the next.
+        assertBlocked("$ig/reel/BBB/", from = "$ig/reel/AAA/", p = open)
+        // Closing the feed takes effect at once.
+        assertBlocked("$ig/p/AAA/", from = home, p = open.with(feedOpen = false))
+    }
+
+    @Test
+    fun withKeepsTheOtherSetting() {
+        val p = policy.with(profilesEnabled = true).with(feedOpen = true)
+        assertTrue(p.profilesEnabled && p.feedOpen)
+        assertTrue(policy.with() === policy)
+    }
+
     // --- PLAN.md table: profiles (optional) ---------------------------------------------
 
     @Test

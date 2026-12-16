@@ -31,19 +31,20 @@ function installBridge({ policy, ui, loggedIn }) {
     }
     return null;
   };
-  const state = { current: null, log: [], loggedIn };
+  const state = { current: null, log: [], loggedIn, feedOpen: false, profiles: false };
   const decide = (url) => {
     const hit = classify(url);
     if (!hit) return 'block';
     if (hit.external) return 'external';
     switch (hit.category) {
-      case 'BLOCKED': case 'PROFILE': return 'block';
-      case 'HOME': return state.loggedIn ? 'allow:home' : 'allow:plain';
+      case 'BLOCKED': return 'block';
+      case 'PROFILE': return state.profiles ? 'allow:profile' : 'block';
+      case 'HOME': return !state.loggedIn ? 'allow:plain' : state.feedOpen ? 'allow:feed' : 'allow:home';
       case 'STORIES': return 'allow:stories';
       case 'DIRECT': return 'allow:direct';
       case 'CONTENT': case 'REELS_VIEWER': {
         const cur = state.current ? classify(state.current) : null;
-        const ok = cur && (cur.category === 'DIRECT' ||
+        const ok = cur && (cur.category === 'DIRECT' || (cur.category === 'HOME' && state.feedOpen) ||
           ((cur.category === 'CONTENT' || cur.category === 'REELS_VIEWER') && cur.id === hit.id));
         if (!ok) return 'block';
         return (hit.category === 'CONTENT' ? 'allow:content:' : 'allow:reelsViewer:') + hit.id;
@@ -77,9 +78,18 @@ function pageHtml({ tray = 'menu', feedTag = 'article', dialog = false } = {}) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#fff}</style></head><body>
 <header style="height:44px">logo</header>
 <main>${trayHtml}<div id="feed">${[1, 2, 3, 4, 5, 6].map(post).join('')}</div></main>
-<nav style="position:fixed;bottom:0;left:0;right:0;height:48px;background:#eee">
+<div id="ignav" style="position:fixed;bottom:0;left:0;right:0;height:48px;background:#eee"><div>
   <a href="/">home</a> <a id="nav-explore" href="/explore/">explore</a> <a id="nav-reels" href="/reels/">reels</a> <a href="/direct/inbox/">dm</a>
-</nav>
+</div></div>
+<script>
+  // Imitates the site's router: a tap on an in-app link swaps the view without a reload.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="/"]');
+    if (!a) return;
+    e.preventDefault();
+    history.pushState({}, '', a.getAttribute('href'));
+  });
+</script>
 ${dialog ? '<div role="dialog" style="position:fixed;left:20px;right:20px;top:200px;height:200px;background:#ff0;z-index:10">dialog</div>' : ''}
 </body></html>`;
 }
@@ -133,7 +143,9 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     const trayBottom = await page.evaluate(() => Math.round(document.querySelector('[role=menu]').getBoundingClientRect().bottom));
     check('cover is shown and fixed', cover && cover.display === 'flex' && cover.position === 'fixed', cover);
     check('cover starts right below the stories row', cover && cover.top === trayBottom, { cover, trayBottom });
-    check('cover carries the normal text', cover && cover.text === rules.ui.texts.cover, cover);
+    check('cover carries the title and the normal text', cover && cover.text.includes(rules.ui.texts.coverTitle) && cover.text.includes(rules.ui.texts.cover), cover);
+    check("the site's bottom bar is hidden", await page.evaluate(() => getComputedStyle(document.getElementById('ignav')).display === 'none'));
+    check('no scroll-cancelling touch listener outside locked modes is needed here (home is locked)', (await state(page)).mode === 'home');
     check('posts are hidden by CSS', await page.evaluate(() => [...document.querySelectorAll('article')].every((a) => getComputedStyle(a).visibility === 'hidden')));
     check('page scroll is locked', await page.evaluate(() => getComputedStyle(document.documentElement).overflowY === 'hidden'));
     check('explore and reels links are hidden', await page.evaluate(() => ['nav-explore', 'nav-reels'].every((id) => getComputedStyle(document.getElementById(id)).display === 'none')));
@@ -166,6 +178,7 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     await page.waitForTimeout(100);
     check('messages are allowed', page.url() === ORIGIN + '/direct/t/123/' && (await state(page)).mode === 'direct', await state(page));
     check('cover is gone in messages', (await coverInfo(page)).display === 'none', await coverInfo(page));
+    check("the site's bottom bar stays hidden in messages", await page.evaluate(() => getComputedStyle(document.getElementById('ignav')).display === 'none'));
     check('posts are visible again outside home (CSS is per mode)', await page.evaluate(() => getComputedStyle(document.querySelector('article')).visibility === 'visible'));
     check('scroll is free in messages', await page.evaluate(() => {
       const e = new TouchEvent('touchmove', { touches: [new Touch({ identifier: 1, target: document.body, clientX: 1, clientY: 400 })], cancelable: true, bubbles: true });
@@ -220,6 +233,59 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     await context.close();
   }
 
+  console.log('feed opened for a limited time');
+  {
+    const { page, context, errors } = await open(browser);
+    await page.evaluate(() => { window.__bridgeState.feedOpen = true; window.__antiscrol.refresh(); });
+    await page.waitForTimeout(200);
+    check('mode is feed', (await state(page)).mode === 'feed', await state(page));
+    check('cover is gone', (await coverInfo(page)).display === 'none', await coverInfo(page));
+    check('posts are visible', await page.evaluate(() => getComputedStyle(document.querySelector('article')).visibility === 'visible'));
+    check('page can scroll', await page.evaluate(() => {
+      const e = new TouchEvent('touchmove', { touches: [new Touch({ identifier: 1, target: document.body, clientX: 1, clientY: 400 })], cancelable: true, bubbles: true });
+      document.body.dispatchEvent(e);
+      return !e.defaultPrevented && getComputedStyle(document.documentElement).overflowY !== 'hidden';
+    }));
+    check("the site's bottom bar is hidden", await page.evaluate(() => getComputedStyle(document.getElementById('ignav')).display === 'none'));
+    await page.evaluate(() => history.pushState({}, '', '/p/POST1/'));
+    check('a post from the open feed is allowed', page.url() === ORIGIN + '/p/POST1/', page.url());
+    await page.evaluate(() => history.pushState({}, '', '/'));
+    await page.evaluate(() => { window.__bridgeState.feedOpen = false; window.__antiscrol.refresh(); });
+    await page.waitForTimeout(300);
+    check('closing the feed brings the cover back', (await state(page)).mode === 'home' && (await coverInfo(page)).display === 'flex', await state(page));
+    await page.evaluate(() => history.pushState({}, '', '/p/POST2/'));
+    check('posts from the closed feed are refused again', page.url() === ORIGIN + '/', page.url());
+    check('no script errors', errors.length === 0, errors);
+    await context.close();
+  }
+
+  console.log('fast tab switching and adding a story');
+  {
+    const { page, context } = await open(browser);
+    check('go() uses the page\'s own link', await page.evaluate(() => window.__antiscrol.go('/direct/inbox/')));
+    await page.waitForTimeout(100);
+    check('the app sees the switch to messages', page.url() === ORIGIN + '/direct/inbox/' && (await state(page)).mode === 'direct', page.url());
+    check('go() reports a missing link', await page.evaluate(() => window.__antiscrol.go('/nowhere/')) === false);
+    await page.evaluate(() => window.__antiscrol.go('/'));
+    await page.waitForTimeout(250);
+    const target = await page.evaluate(() => JSON.parse(window.__antiscrol.addStoryTarget() || 'null'));
+    const box = await page.evaluate(() => { const r = document.getElementById('yourstory').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    check('the "your story" spot is found for a real tap', target && Math.abs(target.x - box.x) < 1 && Math.abs(target.y - box.y) < 1 && target.vw > 0, { target, box });
+    await context.close();
+  }
+
+  console.log('profile pages (profiles enabled)');
+  {
+    const html = pageHtml().replace('<div id="feed">', '<div id="feed"><a id="tab-reels" href="/kamarad/reels/">reels</a><a id="tab-tagged" href="/kamarad/tagged/">tagged</a>');
+    const { page, context } = await open(browser, { html });
+    await page.evaluate(() => { window.__bridgeState.profiles = true; history.pushState({}, '', '/kamarad/'); });
+    await page.waitForTimeout(200);
+    check('mode is profile', (await state(page)).mode === 'profile', await state(page));
+    check("the profile's reels and tagged tabs are hidden", await page.evaluate(() => ['tab-reels', 'tab-tagged'].every((id) => getComputedStyle(document.getElementById(id)).display === 'none')));
+    check("the site's bottom bar is hidden", await page.evaluate(() => getComputedStyle(document.getElementById('ignav')).display === 'none'));
+    await context.close();
+  }
+
   console.log('stories row found only by its rings (markup changed)');
   {
     const { page, context } = await open(browser, { html: pageHtml({ tray: 'canvasOnly' }) });
@@ -234,7 +300,7 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     const { page, context } = await open(browser, { html: pageHtml({ tray: 'none' }) });
     const cover = await coverInfo(page);
     check('cover starts below the header', cover && cover.display === 'flex' && cover.top === rules.ui.safeTopPx, cover);
-    check('cover says it is in safe mode', cover && cover.text === rules.ui.texts.coverSafe, cover);
+    check('cover says it is in safe mode', cover && cover.text.includes(rules.ui.texts.coverSafe), cover);
     check('no post can be reached', await page.evaluate(() => document.elementFromPoint(200, 300).closest('#antiscrol-cover') !== null));
     await context.close();
   }
@@ -265,8 +331,9 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     const cover = await coverInfo(page);
     check('login page is left alone', s.mode === 'plain' && (!cover || cover.display === 'none'), { s, cover });
     check('login page can scroll', await page.evaluate(() => getComputedStyle(document.documentElement).overflowY !== 'hidden'));
+    check("the site's bottom bar is left alone on the login page", await page.evaluate(() => getComputedStyle(document.getElementById('ignav')).display !== 'none'));
     await page.evaluate(() => { window.__bridgeState.loggedIn = true; });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2600);
     check('logging in without a URL change turns the cover on', (await state(page)).mode === 'home' && (await coverInfo(page)).display === 'flex', await state(page));
     await context.close();
   }

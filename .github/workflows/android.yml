@@ -178,6 +178,6 @@ jobs:
             fi
           }
           attach release-start emulator-1-start.png
-          attach messages-tab emulator-2-login.png
+          attach login emulator-2-login.png
           attach settings emulator-3-settings.png
           attach blocked-push emulator-4-blocked.png

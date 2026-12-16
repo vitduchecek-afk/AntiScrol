@@ -80,9 +80,23 @@ internal fun parseUrl(raw: String): ParsedUrl? {
  * Decides what may be shown. Pure Kotlin, no Android dependency.
  *
  * The one context-dependent rule: a post or reel is allowed only when it is opened from
- * the messages (someone sent it), or - with profiles enabled - from a profile page.
+ * the messages (someone sent it), with profiles enabled from a profile page, or from the
+ * home feed while the user has deliberately opened it ([feedOpen], limited time per day).
  */
-class UrlPolicy(private val rules: PolicyRules, val profilesEnabled: Boolean = false) {
+class UrlPolicy(
+    private val rules: PolicyRules,
+    val profilesEnabled: Boolean = false,
+    val feedOpen: Boolean = false,
+) {
+
+    /** The same rules with other user settings. */
+    fun with(profilesEnabled: Boolean = this.profilesEnabled, feedOpen: Boolean = this.feedOpen): UrlPolicy =
+        if (profilesEnabled == this.profilesEnabled && feedOpen == this.feedOpen) {
+            this
+        } else {
+            UrlPolicy(rules, profilesEnabled, feedOpen)
+        }
+
 
     private class CompiledRoute(val category: Category, val patterns: List<Regex>)
 
@@ -156,6 +170,7 @@ class UrlPolicy(private val rules: PolicyRules, val profilesEnabled: Boolean = f
             // The same post under another URL (reload, comments, /reel/x -> /reels/x), never a different one.
             Category.CONTENT, Category.REELS_VIEWER -> contentId != null && currentHit.contentId == contentId
             Category.PROFILE -> profilesEnabled
+            Category.HOME -> feedOpen
             else -> false
         }
     }

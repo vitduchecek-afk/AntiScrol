@@ -87,6 +87,15 @@ class NavGuardTest {
     }
 
     @Test
+    fun homeVerdictFollowsLoginAndFeedState() {
+        assertEquals("allow:home", guard.encode(guard.check("$ig/")))
+        guard.policy = guard.policy.with(feedOpen = true)
+        assertEquals("allow:feed", guard.encode(guard.check("$ig/")))
+        loggedIn = false
+        assertEquals("allow:plain", guard.encode(guard.check("$ig/")))
+    }
+
+    @Test
     fun resetForgetsTheCurrentPage() {
         guard.commit(thread)
         guard.reset()

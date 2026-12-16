@@ -3,9 +3,14 @@
  *
  * It decides nothing itself. Every URL change is reported to the app (AntiScrolBridge),
  * the app answers with a verdict, and this script only applies it: it refuses blocked
- * in-page navigations, hides the feed, and stops the scroll to the next reel.
- * Selectors and CSS come from rules.json (bridge.getConfig()); the values below are
- * fallbacks for when a key is missing.
+ * in-page navigations, hides the feed, hides the site's own bottom bar and stops the
+ * scroll to the next reel. Selectors and CSS come from rules.json (bridge.getConfig());
+ * the values below are fallbacks for when a key is missing.
+ *
+ * Performance matters: the site itself is heavy, so this script never does layout work on
+ * every frame. DOM checks are throttled, and the touch listener that can cancel a scroll
+ * (which makes the browser wait for JavaScript on every touch) is only attached while
+ * scrolling really is locked.
  */
 (function () {
   'use strict';
@@ -17,13 +22,20 @@
 
   var BASE_CSS =
     '#antiscrol-cover{position:fixed;left:0;right:0;bottom:0;top:0;z-index:2147483000;' +
-    'background:#fff;color:#737373;display:none;align-items:flex-start;justify-content:center;' +
-    'box-sizing:border-box;padding:48px 32px 0;text-align:center;' +
-    'font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif;touch-action:none}' +
-    '@media (prefers-color-scheme:dark){#antiscrol-cover{background:#000;color:#a8a8a8}}' +
+    'background:#fff;color:#6b6b6b;display:none;align-items:flex-start;justify-content:center;' +
+    'box-sizing:border-box;padding:56px 32px 0;text-align:center;' +
+    'font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;touch-action:none}' +
+    '#antiscrol-cover .as-badge{width:64px;height:64px;margin:0 auto 18px;border-radius:50%;' +
+    'display:flex;align-items:center;justify-content:center;font-size:30px;' +
+    'background:rgba(31,94,78,.10);color:#1f5e4e}' +
+    '#antiscrol-cover .as-title{font-size:20px;font-weight:650;color:#161616;margin-bottom:6px;letter-spacing:-.01em}' +
+    '#antiscrol-cover .as-sub{max-width:300px;margin:0 auto}' +
+    '@media (prefers-color-scheme:dark){#antiscrol-cover{background:#000;color:#a3a3a3}' +
+    '#antiscrol-cover .as-title{color:#f2f2f2}#antiscrol-cover .as-badge{background:rgba(142,216,191,.14);color:#8ed8bf}}' +
     'html[data-antiscrol-mode="content"] .antiscrol-hidden,' +
     'html[data-antiscrol-mode="reelsViewer"] .antiscrol-hidden' +
-    '{visibility:hidden!important;pointer-events:none!important}';
+    '{visibility:hidden!important;pointer-events:none!important}' +
+    'html[data-antiscrol-nav="hide"] .antiscrol-nav-hidden{display:none!important}';
 
   var DEFAULTS = {
     css: {
@@ -36,19 +48,29 @@
       storyTray: ['[role="menu"]'],
       dialog: ['[role="dialog"]'],
       leak: ['article', 'img', 'video'],
-      addStory: []
+      addStory: [],
+      bottomNav: []
     },
+    navLinkHrefs: ['/', '/explore/', '/reels/', '/direct/inbox/'],
+    hideNavModes: ['home', 'feed', 'stories', 'direct', 'create', 'profile', 'content', 'reelsViewer'],
     contentLinkPattern: '/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)',
     addStoryTextPattern: 'your story|add to (?:your )?story',
     lockScrollModes: ['home', 'reelsViewer'],
     safeTopPx: 56,
     trayPadPx: 30,
     leakMinWidthRatio: 0.45,
-    texts: { cover: 'Feed je skrytý.', coverSafe: 'Feed je skrytý (bezpečný režim).' }
+    texts: {
+      coverTitle: 'Tady scrollování končí',
+      cover: 'Feed je skrytý.',
+      coverSafe: 'Feed je skrytý (bezpečný režim).'
+    }
   };
 
+  var MIN_GAP_MS = 150;       // at most ~6 DOM checks per second
+  var NAV_SCAN_GAP_MS = 300;  // looking for the site's bottom bar costs style work
+
   var cfg = DEFAULTS;
-  var mode = 'plain';      // plain | home | stories | direct | create | profile | content | reelsViewer | blocked
+  var mode = 'plain';      // plain | home | feed | stories | direct | create | profile | content | reelsViewer | blocked
   var contentId = null;    // id of the one post/reel the user may see in content modes
   var lastHref = null;
   var styleDirty = true;
@@ -74,6 +96,7 @@
       cfg = DEFAULTS;
     }
     styleDirty = true;
+    navQuery = null;
   }
 
   function list(v) { return Array.isArray(v) ? v : []; }
@@ -97,6 +120,8 @@
       mode = newMode;
       contentId = newId;
       styleDirty = true;
+      navRetryUntil = Date.now() + 5000;
+      updateLockListeners();
     }
   }
 
@@ -111,7 +136,9 @@
 
   /** Re-asks without side effects; catches e.g. logging in without a URL change. */
   function recheck() {
+    var before = mode;
     try { applyVerdict(bridge.check(location.href)); } catch (e) { /* ignore */ }
+    if (mode !== before) enforce();
   }
 
   // ---------------------------------------------------------------- navigation
@@ -151,6 +178,22 @@
   window.addEventListener('hashchange', function () { commitLocation(false); }, true);
   window.addEventListener('pageshow', function () { commitLocation(true); }, true);
 
+  /**
+   * Switches to `path` the way a tap on the site's own link would: the single-page app
+   * swaps the view without reloading everything. Returns false when no such link exists.
+   */
+  function go(path) {
+    var links = queryAll('a[href="' + String(path).replace(/["\\]/g, '') + '"]');
+    for (var i = 0; i < links.length; i++) {
+      if (cover && cover.contains(links[i])) continue;
+      try {
+        links[i].click();
+        return true;
+      } catch (e) { /* try the next one */ }
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- CSS
 
   var sheet = null;
@@ -177,14 +220,21 @@
     if (styleEl.textContent !== css) styleEl.textContent = css;
   }
 
+  function styleDetached() {
+    if (sheet) {
+      var adopted = document.adoptedStyleSheets;
+      return !adopted || adopted.indexOf(sheet) < 0;
+    }
+    return !styleEl || !styleEl.isConnected;
+  }
+
   function ensureStyle() {
     var root = document.documentElement;
     if (!root) return;
     if (root.getAttribute('data-antiscrol-mode') !== mode) root.setAttribute('data-antiscrol-mode', mode);
-    var detached = sheet
-      ? Array.from(document.adoptedStyleSheets || []).indexOf(sheet) < 0
-      : !styleEl || !styleEl.isConnected;
-    if (!styleDirty && !detached) return;
+    var nav = list(cfg.hideNavModes).indexOf(mode) >= 0 ? 'hide' : 'show';
+    if (root.getAttribute('data-antiscrol-nav') !== nav) root.setAttribute('data-antiscrol-nav', nav);
+    if (!styleDirty && !styleDetached()) return;
     var css = cfg.css || {};
     applyCss(BASE_CSS + '\n' + (css.global || '') + '\n' + (css[mode] || ''));
     styleDirty = false;
@@ -223,9 +273,70 @@
     return false;
   }
 
+  // ---------------------------------------------------------------- the site's bottom bar
+
+  var navEl = null;
+  var navScanAt = 0;
+  var navQuery = null;
+  var navRetryUntil = 0;   // keep looking for a while after a page change, then only on DOM changes
+
+  function navLinkQuery() {
+    if (navQuery === null) {
+      navQuery = list(cfg.navLinkHrefs).map(function (h) {
+        return 'a[href="' + String(h).replace(/["\\]/g, '') + '"]';
+      }).join(',');
+    }
+    return navQuery;
+  }
+
+  /** The site's own tab bar: a full-width bar fixed to the bottom with several tab links. */
+  function findNav() {
+    var i, els;
+    var selectors = list(cfg.selectors.bottomNav);
+    for (i = 0; i < selectors.length; i++) {
+      els = queryAll(selectors[i]);
+      if (els.length) return els[0];
+    }
+    var q = navLinkQuery();
+    if (!q) return null;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var links = queryAll(q);
+    for (i = 0; i < links.length && i < 40; i++) {
+      var el = links[i].parentElement;
+      for (var depth = 0; el && el !== document.body && depth < 12; depth++, el = el.parentElement) {
+        var pos = getComputedStyle(el).position;
+        if (pos !== 'fixed' && pos !== 'sticky') continue;
+        var r = el.getBoundingClientRect();
+        if (r.width >= vw * 0.8 && r.bottom >= vh - 6 && r.top >= vh * 0.6 && el.querySelectorAll(q).length >= 2) {
+          return el;
+        }
+        break;
+      }
+    }
+    return null;
+  }
+
+  function hideNav() {
+    if (list(cfg.hideNavModes).indexOf(mode) < 0) return;
+    if (navEl && navEl.isConnected && navEl.classList.contains('antiscrol-nav-hidden')) return;
+    if (!document.body) return;
+    var now = Date.now();
+    if (now - navScanAt < NAV_SCAN_GAP_MS) return;
+    navScanAt = now;
+    var el = findNav();
+    if (el) {
+      el.classList.add('antiscrol-nav-hidden');
+      navEl = el;
+    } else if (timer === null && now < navRetryUntil) {
+      // Not rendered yet: look again soon, without waiting for the next page change.
+      setTimeout(schedule, NAV_SCAN_GAP_MS);
+    }
+  }
+
   // ---------------------------------------------------------------- home: stories only
 
   var cover = null;
+  var coverTitle = null;
   var coverText = null;
   var coverState = '';
   var trayRect = null;
@@ -283,8 +394,18 @@
     if (cover && cover.isConnected) return cover;
     cover = document.createElement('div');
     cover.id = 'antiscrol-cover';
+    var inner = document.createElement('div');
+    var badge = document.createElement('div');
+    badge.className = 'as-badge';
+    badge.textContent = '\u2713';
+    coverTitle = document.createElement('div');
+    coverTitle.className = 'as-title';
     coverText = document.createElement('div');
-    cover.appendChild(coverText);
+    coverText.className = 'as-sub';
+    inner.appendChild(badge);
+    inner.appendChild(coverTitle);
+    inner.appendChild(coverText);
+    cover.appendChild(inner);
     document.documentElement.appendChild(cover);
     coverState = '';
     return cover;
@@ -320,6 +441,7 @@
       c.style.setProperty('top', top + 'px');
       c.style.setProperty('display', show ? 'flex' : 'none');
       if (bg) c.style.setProperty('background', bg);
+      coverTitle.textContent = cfg.texts.coverTitle || '';
       if (coverText.textContent !== text) coverText.textContent = text || '';
       coverState = state;
     }
@@ -343,7 +465,7 @@
     if (mode !== 'content' && mode !== 'reelsViewer') return;
     var re;
     try { re = new RegExp(cfg.contentLinkPattern); } catch (e) { return; }
-    var links = document.querySelectorAll('a[href]');
+    var links = document.querySelectorAll('a[href*="/p/"],a[href*="/reel"],a[href*="/tv/"]');
     for (var i = 0; i < links.length; i++) {
       var a = links[i];
       var m = re.exec(a.getAttribute('href') || '');
@@ -373,18 +495,34 @@
     return false;
   }
 
-  document.addEventListener('touchmove', function (e) {
+  function onTouchMove(e) {
     if (!scrollLocked()) return;
     var t = e.touches && e.touches[0];
     if (scrollFree(e.target, t ? t.clientY : -1)) return;
     if (e.cancelable) e.preventDefault();
-  }, { capture: true, passive: false });
+  }
 
-  document.addEventListener('wheel', function (e) {
+  function onWheel(e) {
     if (!scrollLocked()) return;
     if (scrollFree(e.target, e.clientY)) return;
     if (e.cancelable) e.preventDefault();
-  }, { capture: true, passive: false });
+  }
+
+  // Attached only while needed: a non-passive touch listener makes every scroll wait for
+  // the page's (busy) main thread, which is what makes scrolling stutter.
+  var lockListening = false;
+  function updateLockListeners() {
+    var want = scrollLocked();
+    if (want === lockListening) return;
+    lockListening = want;
+    if (want) {
+      document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+      document.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    } else {
+      document.removeEventListener('touchmove', onTouchMove, { capture: true });
+      document.removeEventListener('wheel', onWheel, { capture: true });
+    }
+  }
 
   var SCROLL_KEYS = ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '];
   document.addEventListener('keydown', function (e) {
@@ -398,8 +536,8 @@
 
   // ---------------------------------------------------------------- add story
 
-  /** Best effort: taps the page's own "your story" control. Returns true when one was found. */
-  function addStory() {
+  /** The page's own "your story" control, or null. */
+  function findAddStory() {
     var el = null, i;
     var selectors = list(cfg.selectors.addStory);
     for (i = 0; i < selectors.length && !el; i++) {
@@ -418,14 +556,34 @@
         if (c.getBoundingClientRect().top < 420) el = c;
       }
     }
-    if (el) {
-      var clickable = closestAny(el, ['[role="button"]', 'button', 'a']) || el;
-      try { clickable.click(); } catch (e) { /* ignore */ }
-      report('addStory', 'clicked');
-      return true;
+    return el ? (closestAny(el, ['[role="button"]', 'button', 'a']) || el) : null;
+  }
+
+  /**
+   * Where the "your story" control is, as JSON {x, y, vw} in CSS pixels, or ''.
+   * The app taps that spot like a finger would: a file picker opens only for a real tap.
+   */
+  function addStoryTarget() {
+    var el = findAddStory();
+    if (!el) {
+      report('addStory', 'notfound');
+      return '';
     }
-    report('addStory', 'notfound');
-    return false;
+    var r = el.getBoundingClientRect();
+    report('addStory', 'found');
+    return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, vw: window.innerWidth });
+  }
+
+  /** Fallback: a script click (works only where the site does not need a real tap). */
+  function addStory() {
+    var el = findAddStory();
+    if (!el) {
+      report('addStory', 'notfound');
+      return false;
+    }
+    try { el.click(); } catch (e) { /* ignore */ }
+    report('addStory', 'clicked');
+    return true;
   }
 
   // ---------------------------------------------------------------- main loop
@@ -434,23 +592,35 @@
     try {
       ensureStyle();
       updateCover();
+      hideNav();
       hideOtherContent();
       silenceBlockedPage();
     } catch (e) { /* never break the page */ }
   }
 
-  var scheduled = false;
+  function needsDomWork() {
+    return mode === 'home' || mode === 'content' || mode === 'reelsViewer' || mode === 'blocked' ||
+      list(cfg.hideNavModes).indexOf(mode) >= 0;
+  }
+
+  // Throttled: at most one run per MIN_GAP_MS however much the page changes.
+  var timer = null;
+  var lastRun = 0;
   function schedule() {
-    if (scheduled) return;
-    scheduled = true;
-    var run = function () { scheduled = false; enforce(); };
-    if (window.requestAnimationFrame) window.requestAnimationFrame(run); else setTimeout(run, 16);
+    if (timer !== null) return;
+    var wait = Math.max(0, MIN_GAP_MS - (Date.now() - lastRun));
+    timer = setTimeout(function () {
+      timer = null;
+      lastRun = Date.now();
+      enforce();
+    }, wait);
   }
 
   var observer = null;
   function startObserver() {
     if (observer || !document.documentElement || typeof MutationObserver !== 'function') return;
     observer = new MutationObserver(function (mutations) {
+      if (timer !== null || !needsDomWork()) return;
       for (var i = 0; i < mutations.length; i++) {
         var target = mutations[i].target;
         if (cover && (target === cover || cover.contains(target))) continue;
@@ -463,28 +633,35 @@
 
   var ticks = 0;
   setInterval(function () {
+    if (document.hidden) return;
     ticks++;
     startObserver();
     commitLocation(false);            // catches navigations that bypass the history wrappers
-    if (ticks % 3 === 0) recheck();   // catches a login/logout that does not change the URL
+    // Catches a login/logout that does not change the URL; only "/" depends on it.
+    if (ticks % 2 === 0 && (mode === 'plain' || mode === 'home' || mode === 'feed')) recheck();
     enforce();
-  }, 400);
+  }, 1000);
 
   document.addEventListener('DOMContentLoaded', function () { startObserver(); enforce(); }, true);
-  window.addEventListener('scroll', schedule, true);
+  window.addEventListener('scroll', function () { if (mode === 'home') schedule(); }, true);
   window.addEventListener('resize', schedule, true);
 
   Object.defineProperty(window, '__antiscrol', {
     value: {
-      /** Re-reads rules.json from the app (after a newer version was downloaded). */
+      /** Re-reads rules.json and the verdict from the app (new rules, feed opened/closed). */
       refresh: function () { loadConfig(); recheck(); enforce(); },
+      go: go,
       addStory: addStory,
-      state: function () { return { mode: mode, contentId: contentId, tray: trayRect, cover: coverState }; }
+      addStoryTarget: addStoryTarget,
+      state: function () {
+        return { mode: mode, contentId: contentId, tray: trayRect, cover: coverState, nav: !!(navEl && navEl.isConnected) };
+      }
     },
     enumerable: false
   });
 
   loadConfig();
+  updateLockListeners();
   startObserver();
   commitLocation(true);
 })();

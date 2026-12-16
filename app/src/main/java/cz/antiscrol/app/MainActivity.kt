@@ -32,10 +32,16 @@ import cz.antiscrol.app.data.RulesRepository
 import cz.antiscrol.app.data.RulesSource
 import cz.antiscrol.app.data.SettingsStore
 import cz.antiscrol.app.ui.AntiScrolTheme
+import cz.antiscrol.app.ui.FeedUi
 import cz.antiscrol.app.ui.MainScreen
 import cz.antiscrol.app.ui.SettingsScreen
+import cz.antiscrol.app.ui.Tab
 import cz.antiscrol.app.web.WebController
+import cz.antiscrol.core.FeedBudget
 import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -50,6 +56,14 @@ class MainActivity : ComponentActivity(), WebController.Host {
     private var loadedRules by mutableStateOf<LoadedRules?>(null)
     private var profilesEnabled by mutableStateOf(false)
     private var settingsVisible by mutableStateOf(false)
+
+    // --- feed with a daily time limit ---
+    private var feedBudget by mutableStateOf(FeedBudget(0, 0, 0))
+    private var feedOpen by mutableStateOf(false)
+    private var feedTicker: Job? = null
+
+    /** The user tapped "Přihlásit se" on the welcome screen (until the app is closed). */
+    private var loginStarted by mutableStateOf(false)
     private val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     // --- file chooser state ---
@@ -84,7 +98,9 @@ class MainActivity : ComponentActivity(), WebController.Host {
         val rules = rulesRepository.loadLocal()
         loadedRules = rules
         // One tiny read; the policy must know this before the first page loads.
-        profilesEnabled = runBlocking { settingsStore.profilesEnabled.first() }
+        val settings = runBlocking { settingsStore.settings.first() }
+        profilesEnabled = settings.profilesEnabled
+        feedBudget = settings.feed.on(today())
 
         controller = WebController(this, this, rules.rules, profilesEnabled)
         cleanOldCaptures()
@@ -95,37 +111,47 @@ class MainActivity : ComponentActivity(), WebController.Host {
                 LaunchedEffect(Unit) {
                     messages.collect { snackbarHostState.showSnackbar(it) }
                 }
+                val welcomeVisible = !controller.loggedIn && !loginStarted && controller.firstPageShown
                 BackHandler(enabled = true) {
                     when {
-                        settingsVisible -> {
-                            settingsVisible = false
-                        }
-                        controller.handleBack() -> {
-                            // Handled inside the WebView.
-                        }
-                        else -> {
-                            moveTaskToBack(true)
-                        }
+                        welcomeVisible -> moveTaskToBack(true)
+                        settingsVisible -> settingsVisible = false
+                        controller.handleBack() -> Unit // Handled inside the WebView.
+                        !controller.loggedIn && loginStarted -> loginStarted = false
+                        else -> moveTaskToBack(true)
                     }
                 }
                 MainScreen(
                     controller = controller,
                     snackbarHostState = snackbarHostState,
                     settingsVisible = settingsVisible,
-                    onOpenSettings = { settingsVisible = true },
-                    onLeaveSettings = { settingsVisible = false },
+                    welcomeVisible = welcomeVisible,
+                    feed = FeedUi(
+                        enabled = feedBudget.enabled,
+                        open = feedOpen,
+                        remainingSeconds = feedBudget.remainingSeconds,
+                    ),
+                    onTab = ::onTab,
+                    onOpenFeed = ::openFeed,
+                    onCloseFeed = { closeFeed(announce = false) },
+                    onStartLogin = { loginStarted = true },
                     settingsContent = {
                         SettingsScreen(
+                            feed = feedBudget,
+                            feedOpen = feedOpen,
+                            onFeedLimitChanged = ::changeFeedLimit,
                             profilesEnabled = profilesEnabled,
                             onProfilesChanged = { changeProfilesEnabled(it) },
+                            loggedIn = controller.loggedIn,
                             rulesInfo = rulesInfo(loadedRules),
                             appVersion = BuildConfig.VERSION_NAME,
                             onRefreshRules = { refreshRules(announce = true) },
                             onSignOut = {
+                                closeFeed(announce = false)
                                 controller.clearAllData { showMessage("Odhlášeno, data smazána.") }
                                 settingsVisible = false
+                                loginStarted = false
                             },
-                            onClose = { settingsVisible = false },
                         )
                     },
                 )
@@ -149,7 +175,11 @@ class MainActivity : ComponentActivity(), WebController.Host {
     private fun handleTestIntent(intent: Intent?) {
         if (!BuildConfig.DEBUG) return
         val command = intent?.getStringExtra("antiscrol.test") ?: return
-        controller.runTestCommand(command)
+        when {
+            command == "settings" -> settingsVisible = true
+            command.startsWith("feedlimit:") -> changeFeedLimit(command.substringAfter(':').toIntOrNull() ?: 0)
+            else -> controller.runTestCommand(command)
+        }
     }
 
     override fun onResume() {
@@ -158,6 +188,8 @@ class MainActivity : ComponentActivity(), WebController.Host {
     }
 
     override fun onPause() {
+        // Leaving the app ends a feed session: coming back needs a deliberate tap again.
+        closeFeed(announce = false)
         controller.onPause()
         super.onPause()
     }
@@ -169,6 +201,71 @@ class MainActivity : ComponentActivity(), WebController.Host {
         pendingWebPermission = null
         controller.destroy()
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ tabs and feed
+
+    private fun onTab(tab: Tab) {
+        if (tab == Tab.SETTINGS) {
+            settingsVisible = true
+            return
+        }
+        settingsVisible = false
+        when (tab) {
+            Tab.STORIES -> controller.openStories()
+            Tab.MESSAGES -> {
+                closeFeed(announce = false)
+                controller.openMessages()
+            }
+            Tab.ADD_STORY -> {
+                closeFeed(announce = false)
+                controller.addStory()
+            }
+            Tab.SETTINGS -> Unit
+        }
+    }
+
+    private fun today(): Long = LocalDate.now().toEpochDay()
+
+    private fun openFeed() {
+        feedBudget = feedBudget.on(today())
+        if (!feedBudget.canOpen || feedOpen) return
+        feedOpen = true
+        controller.setFeedOpen(true)
+        feedTicker?.cancel()
+        feedTicker = lifecycleScope.launch {
+            var unsaved = 0
+            while (feedOpen) {
+                delay(1000)
+                if (!feedOpen) break
+                feedBudget = feedBudget.on(today()).consume(1)
+                if (++unsaved >= 10) {
+                    unsaved = 0
+                    settingsStore.saveFeed(feedBudget)
+                }
+                if (!feedBudget.canOpen) {
+                    closeFeed(announce = true)
+                }
+            }
+        }
+    }
+
+    private fun closeFeed(announce: Boolean) {
+        if (!feedOpen) return
+        feedOpen = false
+        feedTicker?.cancel()
+        feedTicker = null
+        controller.setFeedOpen(false)
+        val snapshot = feedBudget
+        lifecycleScope.launch { settingsStore.saveFeed(snapshot) }
+        if (announce) showMessage("Dnešní čas na feed vypršel. Zítra zase 🙂")
+    }
+
+    private fun changeFeedLimit(minutes: Int) {
+        feedBudget = feedBudget.on(today()).withLimit(minutes)
+        if (feedOpen && !feedBudget.canOpen) closeFeed(announce = false)
+        val snapshot = feedBudget
+        lifecycleScope.launch { settingsStore.saveFeed(snapshot) }
     }
 
     // ------------------------------------------------------------------ settings and rules

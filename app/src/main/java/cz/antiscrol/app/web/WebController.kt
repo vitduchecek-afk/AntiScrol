@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -33,10 +35,17 @@ import cz.antiscrol.core.NavGuard
 import cz.antiscrol.core.Rules
 import cz.antiscrol.core.UrlPolicy
 import cz.antiscrol.core.UserAgents
+import org.json.JSONObject
+import org.json.JSONTokener
 
 enum class Section { STORIES, MESSAGES, ADD_STORY }
 
 private const val LEAVE_CHECK_DELAY_MS = 1500L
+
+/** After a tab switch inside the page: if the address has not changed by then, load it. */
+private const val SPA_FALLBACK_MS = 1500L
+
+private const val ADD_STORY_HINT = "Klepni na svůj kroužek s plusem vlevo v liště stories."
 
 /**
  * Owns the WebView and enforces the URL policy on it.
@@ -72,6 +81,18 @@ class WebController(
     var progress by mutableIntStateOf(0)
         private set
 
+    /** Signed in to the site (its session cookie exists). */
+    var loggedIn by mutableStateOf(false)
+        private set
+
+    /** Category of the page that is shown, null before the first one. */
+    var category by mutableStateOf<Category?>(null)
+        private set
+
+    /** The first page has finished loading since the app started. */
+    var firstPageShown by mutableStateOf(false)
+        private set
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val script: String = context.assets.open("antiscrol.js").bufferedReader().use { it.readText() }
 
@@ -87,6 +108,12 @@ class WebController(
     private var pendingAddStory = false
     private var documentStartScript = false
 
+    /** The current page finished loading (it is false while a full page load runs). */
+    private var pageLoaded = false
+
+    /** The post or reel on screen was opened from the time-limited feed. */
+    private var contentFromFeed = false
+
     val webView: WebView = WebView(context)
 
     private val guard = NavGuard(
@@ -95,7 +122,7 @@ class WebController(
         listener = object : NavGuard.Listener {
             override fun onAllowed(url: String, decision: Decision.Allow) {
                 debugLog("allowed ${decision.category}")
-                mainHandler.post { section = sectionOf(decision.category) }
+                mainHandler.post { onPageAllowed(decision.category) }
             }
 
             override fun onBlockedAttempt(url: String) {
@@ -120,6 +147,7 @@ class WebController(
 
     init {
         configure()
+        loggedIn = isLoggedIn()
     }
 
     // ------------------------------------------------------------------ public API
@@ -129,25 +157,35 @@ class WebController(
     }
 
     fun openStories() {
-        blockedVisible = false
         pendingAddStory = false
-        webView.loadUrl(guard.policy.homeUrl)
+        navigate(guard.policy.homeUrl)
     }
 
     fun openMessages() {
-        blockedVisible = false
         pendingAddStory = false
-        webView.loadUrl(guard.policy.directUrl)
+        navigate(guard.policy.directUrl)
     }
 
-    /** Goes to the stories row and tries to tap the page's own "your story" control. */
+    /** Goes to the stories row and taps the page's own "your story" control. */
     fun addStory() {
         blockedVisible = false
-        if (guard.currentCategory == Category.HOME && progress >= 100) {
+        if (guard.currentCategory == Category.HOME && pageLoaded) {
             triggerAddStory()
         } else {
             pendingAddStory = true
-            webView.loadUrl(guard.policy.homeUrl)
+            navigate(guard.policy.homeUrl)
+        }
+    }
+
+    /** Opens or closes the home feed (the app keeps track of the daily time limit). */
+    fun setFeedOpen(open: Boolean) {
+        if (guard.policy.feedOpen == open) return
+        guard.policy = guard.policy.with(feedOpen = open)
+        webView.evaluateJavascript("window.__antiscrol&&window.__antiscrol.refresh()", null)
+        if (!open && contentFromFeed) {
+            // A post opened from the feed does not stay on screen once the time is up.
+            contentFromFeed = false
+            navigate(guard.policy.homeUrl)
         }
     }
 
@@ -172,14 +210,14 @@ class WebController(
 
     fun setProfilesEnabled(enabled: Boolean) {
         if (guard.policy.profilesEnabled == enabled) return
-        guard.policy = UrlPolicy(rules.policy, enabled)
+        guard.policy = guard.policy.with(profilesEnabled = enabled)
         // If the user is on a profile right now, the reload makes the policy catch it.
         webView.reload()
     }
 
     fun updateRules(newRules: Rules) {
         rules = newRules
-        guard.policy = UrlPolicy(newRules.policy, guard.policy.profilesEnabled)
+        guard.policy = UrlPolicy(newRules.policy, guard.policy.profilesEnabled, guard.policy.feedOpen)
         webView.evaluateJavascript("window.__antiscrol&&window.__antiscrol.refresh()", null)
     }
 
@@ -194,6 +232,7 @@ class WebController(
         CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
             loginCheckedAt = 0L
+            loggedIn = false
             guard.reset()
             webView.clearHistory()
             webView.loadUrl(guard.policy.homeUrl)
@@ -245,6 +284,60 @@ class WebController(
 
     private fun debugLog(message: String) {
         if (BuildConfig.DEBUG) android.util.Log.d("AntiScrol", message)
+    }
+
+    private fun onPageAllowed(newCategory: Category) {
+        val previous = category
+        contentFromFeed = (newCategory == Category.CONTENT || newCategory == Category.REELS_VIEWER) &&
+            guard.policy.feedOpen &&
+            (previous == Category.HOME || (contentFromFeed && previous == newCategory))
+        category = newCategory
+        section = sectionOf(newCategory)
+        refreshLoginState()
+        if (pendingAddStory && newCategory == Category.HOME && pageLoaded) {
+            // Arrived through an in-page switch: no page load will finish, so act here.
+            pendingAddStory = false
+            mainHandler.postDelayed({ triggerAddStory() }, 1200)
+        }
+    }
+
+    private fun refreshLoginState() {
+        loginCheckedAt = 0L
+        val now = isLoggedIn()
+        if (now && !loggedIn) {
+            // Write the new session to disk right away, so it survives the app being killed.
+            CookieManager.getInstance().flush()
+        }
+        loggedIn = now
+    }
+
+    /**
+     * Goes to [url]. When the page is already running, it taps the page's own link instead of
+     * reloading: the site then switches views in a fraction of the time a full load takes.
+     */
+    private fun navigate(url: String) {
+        blockedVisible = false
+        val path = pathOf(url)
+        val here = webView.url
+        val hereAllowed = here != null && guard.check(here) is Decision.Allow
+        if (hereAllowed && pathOf(here) == path) return
+        val hereInApp = here != null && guard.policy.isAppHost(Uri.parse(here).host)
+        if (!pageLoaded || !hereAllowed || !hereInApp || !loggedIn) {
+            webView.loadUrl(url)
+            return
+        }
+        webView.evaluateJavascript("window.__antiscrol?window.__antiscrol.go(${JSONObject.quote(path)}):false") { result ->
+            if (result != "true") {
+                webView.loadUrl(url)
+                return@evaluateJavascript
+            }
+            mainHandler.postDelayed({
+                if (pathOf(webView.url) != path) {
+                    debugLog("in-page switch to $path did not happen, loading it")
+                    webView.loadUrl(url)
+                }
+            }, SPA_FALLBACK_MS)
+        }
     }
 
     private fun sectionOf(category: Category): Section = when (category) {
@@ -312,10 +405,45 @@ class WebController(
         "?"
     }
 
+    /**
+     * Taps the "your story" control like a finger would. The site opens its file picker only
+     * for a real tap, so a script click would do nothing.
+     */
     private fun triggerAddStory() {
         pendingAddStory = false
-        webView.evaluateJavascript("window.__antiscrol?window.__antiscrol.addStory():false", null)
-        host.showMessage("Pokud se výběr fotky neotevřel sám, klepni na svůj kroužek s plusem vlevo v liště stories.")
+        webView.evaluateJavascript("window.__antiscrol?window.__antiscrol.addStoryTarget():''") { raw ->
+            val target = try {
+                (JSONTokener(raw ?: "").nextValue() as? String)?.takeIf { it.isNotEmpty() }?.let { JSONObject(it) }
+            } catch (e: Exception) {
+                null
+            }
+            val viewportWidth = target?.optDouble("vw", 0.0) ?: 0.0
+            if (target == null || viewportWidth <= 0.0 || webView.width <= 0) {
+                host.showMessage(ADD_STORY_HINT)
+                return@evaluateJavascript
+            }
+            val scale = webView.width / viewportWidth
+            tapAt((target.optDouble("x") * scale).toFloat(), (target.optDouble("y") * scale).toFloat())
+        }
+    }
+
+    private fun tapAt(x: Float, y: Float) {
+        if (x < 0 || y < 0 || x > webView.width || y > webView.height) {
+            host.showMessage(ADD_STORY_HINT)
+            return
+        }
+        val downTime = SystemClock.uptimeMillis()
+        dispatchTouch(downTime, downTime, MotionEvent.ACTION_DOWN, x, y)
+        mainHandler.postDelayed({
+            dispatchTouch(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y)
+        }, 60)
+    }
+
+    private fun dispatchTouch(downTime: Long, eventTime: Long, action: Int, x: Float, y: Float) {
+        val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        webView.dispatchTouchEvent(event)
+        event.recycle()
     }
 
     private fun inject(view: WebView) {
@@ -343,6 +471,13 @@ class WebController(
         val cookies = CookieManager.getInstance()
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(webView, true)
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.OFF_SCREEN_PRERASTER)) {
+            // Draws a bit beyond the visible area, so scrolling and switching feel smoother.
+            WebSettingsCompat.setOffscreenPreRaster(settings, true)
+        }
+        // Lets the phone's password manager (Google, Bitwarden, ...) fill in the login form.
+        webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
 
         webView.overScrollMode = View.OVER_SCROLL_NEVER
         webView.addJavascriptInterface(Bridge(), "AntiScrolBridge")
@@ -408,12 +543,16 @@ class WebController(
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             progress = 0
+            pageLoaded = false
             if (!documentStartScript) inject(view)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             inject(view)
+            pageLoaded = true
+            firstPageShown = true
             CookieManager.getInstance().flush()
+            refreshLoginState()
             if (pendingAddStory && guard.currentCategory == Category.HOME) {
                 pendingAddStory = false
                 // Give the page a moment to render the stories row.
