@@ -225,7 +225,7 @@ Instagramu, chybí možnost povolit si feed na omezený čas, vzhled by chtěl v
 
 | Požadavek | Co se udělalo |
 |---|---|
-| Přihlášení automaticky z aplikace Instagram | **Nejde.** Android aplikace izoluje (každá má svoje cookies) a Instagram přihlášení jiným aplikacím nepředává. Místo toho: uvítací obrazovka s vysvětlením, zapnuté automatické vyplňování hesel (Google, Bitwarden…), session se zapíše na disk hned po přihlášení, takže se přihlašuje jen jednou. |
+| Přihlášení automaticky z aplikace Instagram | **Nejde.** Android aplikace izoluje (každá má svoje cookies) a Instagram přihlášení jiným aplikacím nepředává. Místo toho: uvítací obrazovka s vysvětlením, tlačítko „Přihlásit se“ vede rovnou na formulář (bez mezistránky „Open Instagram“), zapnuté automatické vyplňování hesel (Google, Bitwarden…), session se zapíše na disk hned po přihlášení, takže se přihlašuje jen jednou. |
 | Rychlost | Skript na stránce už nepočítá rozložení při každé změně (max. ~6× za s), dotykový posluchač, který brzdí scroll, je připojený jen tam, kde se scroll zamyká, a časovač běží 1× za s a v pozadí stojí. Záložky přepínají pohled přes vlastní odkazy stránky místo načítání celé stránky znovu. WebView předkresluje i mimo obrazovku. Úvodní obrazovka místo bílé při startu. |
 | Spodní lišta Instagramu na profilu | Skrytá ve všech režimech (hledá se lišta připevněná dole s odkazy na záložky; selektor jde doplnit v `rules.json` → `selectors.bottomNav`). Na profilu jsou skryté i záložky Reels a Označení. |
 | Reel z profilu | Ponecháno: se zapnutými profily jde otevřít jeden příspěvek/reel z mřížky, bez posunu na další. |
@@ -240,7 +240,7 @@ test na emulátoru bez přihlášení. S přihlášeným účtem znovu neověře
 ### Vydání nové verze
 
 Tag nejde z cloudové relace pushnout přes git. Vydání dělá workflow *Android build* spuštěný
-ručně (Actions → Android build → Run workflow) s vyplněným `release_tag`, např. `v0.2.1`.
+ručně (Actions → Android build → Run workflow) s vyplněným `release_tag`, např. `v0.2.2`.
 
 ### Zapnutí vzdálených pravidel
 

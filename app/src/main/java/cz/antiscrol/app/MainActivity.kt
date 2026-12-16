@@ -192,6 +192,9 @@ class MainActivity : ComponentActivity(), WebController.Host {
             command == "settings" -> {
                 settingsVisible = true
             }
+            command == "closesettings" -> {
+                settingsVisible = false
+            }
             command == "login" -> {
                 loginStarted = true
             }

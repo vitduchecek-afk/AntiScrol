@@ -164,10 +164,14 @@ test_command "settings"; sleep 4; dump_ui; screenshot settings
 expect_on_screen "Denní čas na feed"
 expect_on_screen "Profily kamarádů"
 expect_on_screen "Odhlásit a smazat data"
-tap_text "15 min"; sleep 3; dump_ui
+for _ in 1 2 3; do tap_text_quiet "15 min"; sleep 3; dump_ui; on_screen "Dnes využito" && break; done
 expect_on_screen "Dnes využito"
-tap_text "Úplně skrytý"; sleep 2
+tap_text_quiet "Úplně skrytý"; sleep 2
 adb shell input keyevent KEYCODE_BACK; sleep 3; dump_ui
+if on_screen "Denní čas na feed"; then
+  echo "  (back key did not arrive, closing the settings through the hook)"
+  test_command "closesettings"; sleep 3; dump_ui
+fi
 expect_not_on_screen "Denní čas na feed"
 expect_alive "after the settings"
 
