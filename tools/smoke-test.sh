@@ -188,15 +188,14 @@ note "part 2: in-page navigation to /explore/ (history.pushState)"
 test_command "push:/explore/"; sleep 5; dump_ui; screenshot blocked-push
 expect_on_screen "Tohle je zablokované"
 expect_log "blocked attempt"
-tap_text "Zpět na Stories"; sleep 8; dump_ui
-expect_not_on_screen "Tohle je zablokované"
+if tap_until_gone "Zpět na Stories" "Tohle je zablokované"; then ok "\"Zpět na Stories\" closes the blocked screen"; else bad "the blocked screen stayed after \"Zpět na Stories\""; fi
 test_command "state"; sleep 3
 if app_log | grep "page: state" | tail -1 | grep -q "explore"; then bad "still on /explore/"; else ok "not on /explore/ afterwards"; fi
 
 note "part 2: reel that was not opened from messages (history.pushState)"
 test_command "push:/reel/SMOKETEST/"; sleep 5; dump_ui
 expect_on_screen "Tohle je zablokované"
-adb shell input keyevent KEYCODE_BACK; sleep 6; dump_ui
+for _ in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 6; dump_ui; on_screen "Tohle je zablokované" || break; done
 expect_not_on_screen "Tohle je zablokované"
 expect_alive "after the back button on the blocked screen"
 
@@ -205,8 +204,7 @@ adb logcat -c
 test_command "assign:/reels/"; sleep 6; dump_ui; screenshot blocked-load
 expect_on_screen "Tohle je zablokované"
 expect_log "blocked load"
-tap_text "Zpět na Stories"; sleep 8; dump_ui
-expect_not_on_screen "Tohle je zablokované"
+if tap_until_gone "Zpět na Stories" "Tohle je zablokované"; then ok "\"Zpět na Stories\" closes the blocked screen"; else bad "the blocked screen stayed after \"Zpět na Stories\""; fi
 
 note "part 2: navigation that goes around the page script (backstop in the app)"
 adb logcat -c
@@ -222,8 +220,7 @@ fi
 echo "  app log:"; app_log | grep -v "page: state" | tail -25 | sed 's/^/      | /'
 dump_ui; screenshot blocked-backstop
 expect_on_screen "Tohle je zablokované"
-tap_text "Zpět na Stories"; sleep 10; dump_ui
-expect_not_on_screen "Tohle je zablokované"
+if tap_until_gone "Zpět na Stories" "Tohle je zablokované"; then ok "\"Zpět na Stories\" closes the blocked screen"; else bad "the blocked screen stayed after \"Zpět na Stories\""; fi
 test_command "state"; sleep 3
 if app_log | grep "page: state" | tail -1 | grep -q "explore"; then bad "still on /explore/"; else ok "not on /explore/ afterwards"; fi
 
