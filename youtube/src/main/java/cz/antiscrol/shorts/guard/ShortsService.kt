@@ -244,7 +244,7 @@ class ShortsService : AccessibilityService() {
             clearCovers()
             // The list of windows lags behind while YouTube is opening, and nothing may announce
             // when it is complete, so ask again.
-            log("YouTube window not listed, try $misses")
+            log("YouTube window not listed, try $misses, connection=${serviceInfo != null}, windows=${windows.size}")
             if (Build.VERSION.SDK_INT >= 33) clearCache()
             if (misses++ < MAX_MISSES) main.postDelayed({ lookSoon() }, MISS_RETRY_MS)
             return

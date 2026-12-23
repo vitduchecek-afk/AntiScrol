@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [feed, links, restart, feed-links]
+        part: [feed-links, restart-a, restart-b, restart-c]
     steps:
       - uses: actions/checkout@v4
 

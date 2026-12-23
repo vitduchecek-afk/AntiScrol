@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol Shorts, run by CI:
-#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links|restart|feed-links>
+#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links|restart*|feed-links>
 #
 # The stand-in app has YouTube's package name, view ids and labels, so the real service runs
 # against it unchanged. What it cannot show is a change inside the real YouTube.
@@ -253,25 +253,34 @@ adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-
 expect_no_crash "debug build"
 
 fi
-if [[ $PART == restart ]]; then # ------------------------------------------------------------
+if [[ $PART == restart* ]]; then # ------------------------------------------------------------
 
 # The service gets stopped and started by updates and by the system. It has to pick up in the
 # middle of YouTube, over and over; this once failed in one run out of two.
 open_feed
-for round in 1 2 3 4 5 6; do
-  note "restart $round, with YouTube in front"
-  clear_log
-  disable_service
-  case $round in
-    1|4) adb install -r "$RELEASE_APK" | tail -1; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1 ;;
-    2|5) adb install -r "$DEBUG_APK" | tail -1 ;;
-  esac
-  enable_service
+works() {
   expect_window tab "covered without leaving YouTube"
   open_feed
   expect_window tab "covered after opening YouTube again"
   adb shell input tap $((W / 4)) $SHORT_Y; sleep 3
   expect_screen "screen=home" "a Short is closed"
+}
+bound() { adb shell dumpsys accessibility | grep -E 'Bound services|Binding services|Crashed services|Enabled services' | cut -c1-160 | sed 's/^ */      | /'; }
+for round in 1 2 3; do
+  note "update $round with the guard on and YouTube in front"
+  clear_log
+  adb install -r "$DEBUG_APK" | tail -1; sleep 5
+  works; bound
+done
+for round in 1 2 3 4 5 6; do
+  note "restart $round, with YouTube in front"
+  clear_log
+  disable_service
+  if (( round % 2 )); then adb install -r "$RELEASE_APK" | tail -1; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1; fi
+  enable_service
+  works; bound
+  adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 4; screenshot "status-$round"
+  adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 3
 done
 for round in 1 2 3; do
   note "quick switching between apps $round"
