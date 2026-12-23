@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         allowed = isServiceAllowed(this)
+        ShortsService.refreshRunning()
         youTubeInstalled = packageManager.getLaunchIntentForPackage(YOUTUBE) != null
     }
 

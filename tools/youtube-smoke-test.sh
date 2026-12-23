@@ -206,11 +206,12 @@ send_link 5
 expect_screen "screen=home" "closed: nobody sent it"
 
 note "rotation"
-adb shell settings put system accelerometer_rotation 0
 open_feed
-adb shell settings put system user_rotation 1; sleep 5; screenshot landscape
+adb shell cmd window user-rotation lock 1; sleep 5; screenshot landscape
+if adb shell dumpsys display | grep -m1 -o 'mCurrentOrientation=[0-9]' | grep -q '=1'; then ok "the screen really turned"; else bad "the screen did not turn"; fi
 expect_youtube_in_front "landscape"
-adb shell settings put system user_rotation 0; sleep 5; screenshot portrait-again
+expect_window tab "the tab is covered in landscape"
+adb shell cmd window user-rotation lock 0; sleep 5; screenshot portrait-again
 expect_window tab "the tab is covered after rotating back"
 
 note "dark covers"

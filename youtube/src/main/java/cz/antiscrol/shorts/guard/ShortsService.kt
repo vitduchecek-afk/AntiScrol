@@ -46,6 +46,9 @@ class ShortsService : AccessibilityService() {
     // Looking at the screen
     private var lookPending = false
     private var lastLook = 0L
+
+    /** How many times in a row the system did not list YouTube's window. */
+    private var misses = 0
     private val lookNow = Runnable { look() }
 
     // Covers
@@ -55,9 +58,11 @@ class ShortsService : AccessibilityService() {
     private var lastRead = 0L
     private val readNow = Runnable { readCovers() }
 
+    /** Covers wait until then: something on the screen is moving. */
+    private var movingUntil = 0L
+
     /** Distance the feed has scrolled, to correct a reading that was made on the way. */
     private var scrolled = 0
-    private var fastUntil = 0L
 
     // Closing a Short
     private var closing = false
@@ -86,7 +91,8 @@ class ShortsService : AccessibilityService() {
             .enabledInputMethodList.map { it.packageName }.toSet()
         prefs.store.registerOnSharedPreferenceChangeListener(prefsListener)
         applyPrefs()
-        runningState.value = true
+        instance = this
+        refreshRunning()
         log("connected, launchers=$launchers")
     }
 
@@ -102,7 +108,8 @@ class ShortsService : AccessibilityService() {
 
     private fun shutDown() {
         if (!::overlays.isInitialized) return
-        runningState.value = false
+        if (instance === this) instance = null
+        refreshRunning()
         prefs.store.unregisterOnSharedPreferenceChangeListener(prefsListener)
         main.removeCallbacksAndMessages(null)
         readerThread?.quitSafely()
@@ -185,6 +192,9 @@ class ShortsService : AccessibilityService() {
         log(if (entered) "YouTube opened" else "YouTube left")
         listen()
         if (entered) {
+            // The opening animation moves the whole window; positions read during it are wrong.
+            movingUntil = now() + OPENING_MS
+            misses = 0
             lookSoon()
         } else {
             clearCovers()
@@ -227,10 +237,15 @@ class ShortsService : AccessibilityService() {
         if (!inYouTube || !prefs.enabled || closing) return
         val window = TreeReader.findYouTube(windows)
         if (window == null) {
-            log("YouTube window not found among ${windows.map { "${it.type}/${it.layer}/${it.root?.packageName}" }}")
             clearCovers()
+            // The list of windows lags behind while YouTube is opening, and nothing may announce
+            // when it is complete, so ask again.
+            log("YouTube window not listed, try $misses")
+            if (Build.VERSION.SDK_INT >= 33) clearCache()
+            if (misses++ < MAX_MISSES) main.postDelayed({ lookSoon() }, MISS_RETRY_MS)
             return
         }
+        misses = 0
         val verdict = guard.onPlayer(TreeReader.isPlayerOpen(window), now())
         if (verdict == Verdict.CLOSE_INSIDE || verdict == Verdict.CLOSE_NEXT) {
             close(verdict)
@@ -297,7 +312,7 @@ class ShortsService : AccessibilityService() {
 
     private fun readCoversSoon() {
         main.removeCallbacks(readNow)
-        main.postDelayed(readNow, (maxOf(lastRead + READ_EVERY_MS, fastUntil) - now()).coerceAtLeast(0))
+        main.postDelayed(readNow, (maxOf(lastRead + READ_EVERY_MS, movingUntil) - now()).coerceAtLeast(0))
     }
 
     /** Reads the whole YouTube window on another thread; it can take a while on slow phones. */
@@ -334,14 +349,14 @@ class ShortsService : AccessibilityService() {
     private fun show(screen: Screen) {
         shown = screen
         overlays.showTab(screen.tab)
-        overlays.showShelves(if (now() < fastUntil) emptyList() else screen.shelves)
+        overlays.showShelves(if (now() < movingUntil) emptyList() else screen.shelves)
     }
 
     /** Between two readings the covers follow the feed. In a fast fling they would lag, so they step aside. */
     private fun moveCovers(deltaY: Int) {
         scrolled += deltaY
         val screen = shown ?: return
-        if (abs(deltaY) > screen.feed.height * FAST_SCROLL) fastUntil = now() + SETTLE_MS
+        if (abs(deltaY) > screen.feed.height * FAST_SCROLL) movingUntil = now() + SETTLE_MS
         show(screen.movedBy(deltaY))
     }
 
@@ -366,6 +381,13 @@ class ShortsService : AccessibilityService() {
         /** Whether the system has the service running right now. */
         val running: StateFlow<Boolean> = runningState
 
+        private var instance: ShortsService? = null
+
+        /** The system can drop its side of the connection without telling; then it has no info about us. */
+        fun refreshRunning() {
+            runningState.value = instance?.serviceInfo != null
+        }
+
         private const val IN_YOUTUBE = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
             AccessibilityEvent.TYPE_WINDOWS_CHANGED or
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -375,6 +397,9 @@ class ShortsService : AccessibilityService() {
         private const val LOOK_EVERY_MS = 80L
         private const val READ_EVERY_MS = 250L
         private const val SETTLE_MS = 180L
+        private const val OPENING_MS = 400L
+        private const val MISS_RETRY_MS = 300L
+        private const val MAX_MISSES = 10
         private const val FAST_SCROLL = 0.12
         private const val MAX_BACKS = 3
         private const val BACK_EVERY_MS = 700L

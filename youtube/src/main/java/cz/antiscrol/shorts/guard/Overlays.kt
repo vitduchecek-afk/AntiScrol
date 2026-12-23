@@ -78,10 +78,12 @@ class Overlays(private val service: AccessibilityService) {
             tab = null
             return
         }
-        val params = params("tab", box.width, box.height, touchable = true).apply {
+        // The thin line above the bottom bar stays visible.
+        val line = dp(1)
+        val params = params("tab", box.width, box.height - line, touchable = true).apply {
             gravity = Gravity.TOP or Gravity.START
             x = box.left
-            y = box.top
+            y = box.top + line
         }
         if (current != null) {
             windowManager.updateViewLayout(current, params)
