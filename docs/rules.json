@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": 2,
+  "version": 3,
   "policy": {
     "homeUrl": "https://www.instagram.com/",
     "directUrl": "https://www.instagram.com/direct/inbox/",
@@ -179,8 +179,8 @@
   },
   "ui": {
     "css": {
-      "global": "a[href=\"/explore/\"],a[href=\"/reels/\"],a[href=\"/explore/search/\"]{display:none!important}",
-      "home": "article{visibility:hidden!important}html,body{overflow:hidden!important;overscroll-behavior:none!important}",
+      "global": "a[href=\"/explore/\"],a[href=\"/reels/\"],a[href=\"/explore/search/\"]{display:none!important}[aria-label*=\"next reel\" i],[aria-label*=\"previous reel\" i],[aria-label*=\"další reel\" i],[aria-label*=\"předchozí reel\" i]{display:none!important}",
+      "home": "article{visibility:hidden!important;content-visibility:hidden;contain-intrinsic-size:400px 600px}html,body{overflow:hidden!important;overscroll-behavior:none!important}",
       "reelsViewer": "html,body{overflow:hidden!important;overscroll-behavior:none!important}",
       "content": "html,body{overscroll-behavior:none!important}",
       "blocked": "html{visibility:hidden!important}",
@@ -209,6 +209,16 @@
       "home",
       "reelsViewer"
     ],
+    "reelLockModes": [
+      "content",
+      "reelsViewer",
+      "direct",
+      "profile"
+    ],
+    "reelPathPattern": "/(?:reel|reels|tv)/[A-Za-z0-9_-]+/?$",
+    "reelMinWidthRatio": 0.85,
+    "reelMinHeightRatio": 0.72,
+    "curtainMaxMs": 4000,
     "safeTopPx": 56,
     "trayPadPx": 30,
     "leakMinWidthRatio": 0.45,

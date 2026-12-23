@@ -130,6 +130,7 @@ fi
 dump_ui
 screenshot release-start
 echo "  what is on screen:"; show_ui
+if app_log | grep -q "page: ready"; then ok "the page script talks to the app in the release build"; else bad "no sign of the page script in the release build"; fi
 # Signed out, the app opens on its welcome screen; the tabs appear only after signing in.
 expect_on_screen "Přihlásit se"
 expect_on_screen "Stories a zprávy."
@@ -223,6 +224,24 @@ expect_on_screen "Tohle je zablokované"
 if tap_until_gone "Zpět na Stories" "Tohle je zablokované"; then ok "\"Zpět na Stories\" closes the blocked screen"; else bad "the blocked screen stayed after \"Zpět na Stories\""; fi
 test_command "state"; sleep 3
 if app_log | grep "page: state" | tail -1 | grep -q "explore"; then bad "still on /explore/"; else ok "not on /explore/ afterwards"; fi
+
+note "part 2: messages are a second page next to the first one"
+# Signed out it can only reach the sign-in form, but the switching itself is the same.
+adb logcat -c
+test_command "tab:messages"; sleep 15; dump_ui; screenshot second-page
+expect_log "showing MESSAGES"
+expect_log "creating the messages page"
+expect_alive "with the second page"
+test_command "state"; sleep 3
+echo "  second page:"; app_log | grep "page: state" | tail -1 | sed 's/^/      | /'
+for _ in 1 2 3; do test_command "tab:stories"; sleep 2; test_command "tab:messages"; sleep 2; done
+test_command "tab:stories"; sleep 3; dump_ui; screenshot first-page-again
+expect_log "showing STORIES"
+test_command "state"; sleep 3
+echo "  first page again:"; app_log | grep "page: state" | tail -1 | sed 's/^/      | /'
+if app_log | grep "page: state" | tail -1 | grep -q '"asleep":false'; then ok "the first page is awake again"; else bad "the first page is still asleep"; fi
+expect_alive "after switching back and forth"
+expect_no_crash "after switching back and forth"
 
 note "part 2: back button never returns to a blocked page"
 for _ in 1 2 3 4; do

@@ -174,7 +174,12 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     const l1 = await log(page);
     check('the app was told about each blocked attempt', ['/explore/', '/reels/', '/reel/AAA/'].every((p) => l1.includes('blocked ' + p)), l1);
 
-    await page.evaluate(() => history.pushState({}, '', '/direct/t/123/'));
+    // The site replaces the home page with the conversation (the <article>s go away).
+    await page.evaluate(() => {
+      history.pushState({}, '', '/direct/t/123/');
+      window.__oldFeed = document.getElementById('feed').innerHTML;
+      document.getElementById('feed').innerHTML = '<article id="shared">shared post</article>';
+    });
     await page.waitForTimeout(100);
     check('messages are allowed', page.url() === ORIGIN + '/direct/t/123/' && (await state(page)).mode === 'direct', await state(page));
     check('cover is gone in messages', (await coverInfo(page)).display === 'none', await coverInfo(page));
@@ -221,6 +226,7 @@ const log = (page) => page.evaluate(() => window.__bridgeState.log);
     await page.waitForTimeout(600);
     check('back returns to the thread', page.url() === ORIGIN + '/direct/t/123/' && (await state(page)).mode === 'direct', page.url());
     await page.goBack();
+    await page.evaluate(() => { document.getElementById('feed').innerHTML = window.__oldFeed; });
     await page.waitForTimeout(600);
     check('back again returns home with the cover', page.url() === ORIGIN + '/' && (await coverInfo(page)).display === 'flex', page.url());
 

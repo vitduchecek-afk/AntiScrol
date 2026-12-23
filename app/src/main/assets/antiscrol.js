@@ -3,8 +3,8 @@
  *
  * It decides nothing itself. Every URL change is reported to the app (AntiScrolBridge),
  * the app answers with a verdict, and this script only applies it: it refuses blocked
- * in-page navigations, hides the feed, hides the site's own bottom bar and stops the
- * scroll to the next reel. Selectors and CSS come from rules.json (bridge.getConfig());
+ * in-page navigations, hides the feed, hides the site's own bottom bar and keeps a reel
+ * somebody sent from turning into an endless row of reels. Selectors and CSS come from rules.json (bridge.getConfig());
  * the values below are fallbacks for when a key is missing.
  *
  * Performance matters: the site itself is heavy, so this script never does layout work on
@@ -35,7 +35,9 @@
     'html[data-antiscrol-mode="content"] .antiscrol-hidden,' +
     'html[data-antiscrol-mode="reelsViewer"] .antiscrol-hidden' +
     '{visibility:hidden!important;pointer-events:none!important}' +
-    'html[data-antiscrol-nav="hide"] .antiscrol-nav-hidden{display:none!important}';
+    'html[data-antiscrol-nav="hide"] .antiscrol-nav-hidden{display:none!important}' +
+    'html[data-antiscrol-curtain] article{visibility:hidden!important}' +
+    '#antiscrol-cover.as-curtain{pointer-events:none}#antiscrol-cover.as-curtain>div{display:none}';
 
   var DEFAULTS = {
     css: {
@@ -56,6 +58,12 @@
     contentLinkPattern: '/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)',
     addStoryTextPattern: 'your story|add to (?:your )?story',
     lockScrollModes: ['home', 'reelsViewer'],
+    reelLockModes: ['content', 'reelsViewer', 'direct', 'profile'],
+    // Addresses that show one reel: locked even before its video is found.
+    reelPathPattern: '/(?:reel|reels|tv)/[A-Za-z0-9_-]+/?$',
+    reelMinWidthRatio: 0.85,
+    reelMinHeightRatio: 0.72,
+    curtainMaxMs: 4000,
     safeTopPx: 56,
     trayPadPx: 30,
     leakMinWidthRatio: 0.45,
@@ -117,10 +125,16 @@
       newMode = 'blocked';
     }
     if (newMode !== mode || newId !== contentId) {
+      if (mode === 'home' && newMode !== 'home') {
+        if (newMode === 'plain' || newMode === 'feed' || newMode === 'blocked') dropCurtain();
+        else raiseCurtain();
+      }
       mode = newMode;
       contentId = newId;
       styleDirty = true;
       navRetryUntil = Date.now() + 5000;
+      reelPin = null;
+      updateReelLock();
       updateLockListeners();
     }
   }
@@ -151,10 +165,35 @@
     if (abs === location.href) return true;
     var verdict;
     try { verdict = String(bridge.check(abs)); } catch (e) { return true; }
-    if (verdict.indexOf('allow') === 0) return true;
+    if (verdict.indexOf('allow') === 0) {
+      if (!handedOver('handOver', abs)) return true;
+      // The site may still draw the page it asked for before the app moves on: no posts, please.
+      var root = document.documentElement;
+      root.setAttribute('data-antiscrol-curtain', 'on');
+      setTimeout(function () { if (!curtainUntil) root.removeAttribute('data-antiscrol-curtain'); }, 2500);
+      return false;
+    }
     try { bridge.blocked(abs); } catch (e) { /* ignore */ }
     return false;
   }
+
+  /**
+   * Stories and messages live in two separate pages that the app keeps side by side. When this
+   * page wants to go to what belongs to the other one, the app shows that one instead.
+   */
+  function handedOver(method, url) {
+    if (typeof bridge[method] !== 'function') return false;
+    try { return bridge[method](url) === true; } catch (e) { return false; }
+  }
+
+  window.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.origin !== location.origin) return;
+    if (a.pathname !== '/' && a.pathname.indexOf('/direct/') !== 0) return;
+    if (!handedOver('openTab', a.href)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 
   function wrapHistory(name) {
     var proto = window.History && window.History.prototype;
@@ -342,6 +381,62 @@
   var trayRect = null;
   var safeReported = false;
 
+  // The curtain: the address changes before the site draws the new view, so for a moment the
+  // home page is still on screen although its rules are off. The cover stays until it is gone.
+  var curtainUntil = 0;
+  var curtainOld = [];
+
+  function raiseCurtain() {
+    if (!document.body) return;
+    curtainOld = [];
+    var posts = queryAll(list(cfg.selectors.leak).join(',') || 'article');
+    var vw = window.innerWidth;
+    for (var i = 0; i < posts.length && curtainOld.length < 12; i++) {
+      var r = posts[i].getBoundingClientRect();
+      if (r.width >= vw * (Number(cfg.leakMinWidthRatio) || 0.45) && r.height >= 80) curtainOld.push(posts[i]);
+    }
+    if (!curtainOld.length) return;
+    curtainUntil = Date.now() + (Number(cfg.curtainMaxMs) || 4000);
+    document.documentElement.setAttribute('data-antiscrol-curtain', 'on');
+    ensureCover().classList.add('as-curtain');
+    setTimeout(checkCurtain, 40);
+  }
+
+  function dropCurtain() {
+    if (!curtainUntil) return;
+    curtainUntil = 0;
+    curtainOld = [];
+    document.documentElement.removeAttribute('data-antiscrol-curtain');
+    if (cover) cover.classList.remove('as-curtain');
+  }
+
+  /** Is what lies under (x, y) still the old home page? */
+  function oldViewAt(x, y, old) {
+    var els = document.elementsFromPoint(x, y);
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (cover && (el === cover || cover.contains(el))) continue;
+      for (var j = 0; j < old.length; j++) if (el.contains(old[j]) || old[j].contains(el)) return true;
+      return false;
+    }
+    return true;
+  }
+
+  function checkCurtain() {
+    if (!curtainUntil) return;
+    var old = curtainOld.filter(function (el) {
+      return el.isConnected && el.getBoundingClientRect().height > 0;
+    });
+    var x = window.innerWidth / 2, vh = window.innerHeight;
+    if (!old.length || Date.now() > curtainUntil ||
+        (!oldViewAt(x, vh * 0.45, old) && !oldViewAt(x, vh * 0.7, old))) {
+      dropCurtain();
+      updateCover();
+    } else {
+      setTimeout(checkCurtain, 40);
+    }
+  }
+
   /** Finds the stories row. Returns {top, bottom} in viewport pixels, or null. */
   function findTray() {
     var vw = window.innerWidth, i, j, r;
@@ -415,12 +510,14 @@
     if (!document.documentElement || !document.body) return;
     if (mode !== 'home') {
       trayRect = null;
+      if (curtainUntil) return;
       if (cover && coverState !== 'off') {
         cover.style.setProperty('display', 'none');
         coverState = 'off';
       }
       return;
     }
+    dropCurtain();
     var c = ensureCover();
     trayRect = findTray();
     var vh = window.innerHeight;
@@ -474,6 +571,40 @@
     }
   }
 
+  // Feed videos behind the cover would only cost data and battery, and make the page stutter.
+  // The same while this page is in the background (the other tab is showing).
+  var asleep = false;
+  var pausedBySleep = [];
+  (function () {
+    var proto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
+    var original = proto && proto.play;
+    if (typeof original !== 'function') return;
+    proto.play = function () {
+      if (asleep || (mode === 'home' && this.closest && this.closest('article'))) {
+        // What a browser answers when autoplay is not allowed; sites are ready for it.
+        return Promise.reject(new DOMException('play() is not allowed now', 'NotAllowedError'));
+      }
+      return original.apply(this, arguments);
+    };
+  })();
+
+  function setAsleep(value) {
+    if (asleep === value) return;
+    asleep = value;
+    if (value) {
+      pausedBySleep = Array.prototype.filter.call(queryAll('video,audio'), function (m) { return !m.paused; });
+      pausedBySleep.forEach(function (m) { m.pause(); });
+    } else {
+      pausedBySleep.forEach(function (m) {
+        var p = m.isConnected ? m.play() : null;
+        if (p && p.catch) p.catch(function () { /* ignore */ });
+      });
+      pausedBySleep = [];
+      commitLocation(false);
+      enforce();
+    }
+  }
+
   function silenceBlockedPage() {
     if (mode !== 'blocked') return;
     var media = document.querySelectorAll('video,audio');
@@ -485,7 +616,7 @@
   // ---------------------------------------------------------------- scroll lock
 
   function scrollLocked() {
-    return list(cfg.lockScrollModes).indexOf(mode) >= 0;
+    return !reelLocked && list(cfg.lockScrollModes).indexOf(mode) >= 0;
   }
 
   /** Scrolling stays possible inside dialogs (comments) and sideways in the stories row. */
@@ -532,6 +663,212 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
     if (closestAny(t, list(cfg.selectors.dialog))) return;
     e.preventDefault();
+  }, true);
+
+  // ---------------------------------------------------------------- one reel, not a row of them
+
+  // A reel from a friend opens in a player that goes on to other reels when swiped. While such a
+  // player is on screen, vertical swipes do not reach the site at all and the reel is held in
+  // place. Scrolling the comments, tapping and swiping sideways still work.
+  var reelLocked = false;
+  var reelListening = false;
+  var reelPin = null;      // {video, scroller, top, at}
+  var gesture = null;      // {x, y, kind: null | 'free' | 'blocked'}
+
+  var fullWidth = 0, fullHeight = 0;   // the tallest this window has been at its current width
+
+  function isReelSized(r) {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    // The keyboard makes the window short; a video in a message must not count as a player then.
+    if (vw !== fullWidth) { fullWidth = vw; fullHeight = 0; }
+    fullHeight = Math.max(fullHeight, vh);
+    var tall = Math.max(fullHeight, vw > vh ? 0 : (window.screen && window.screen.height) * 0.85 || 0);
+    if (r.width < vw * 0.45 && r.height < fullHeight * 0.95) return false;
+    if ((mode !== 'content' || onReelPage()) && r.width >= vw * (Number(cfg.reelMinWidthRatio) || 0.85)) return true;
+    return r.height >= tall * (Number(cfg.reelMinHeightRatio) || 0.72);
+  }
+
+  /** The reel-sized video that is on screen, or null. */
+  function findReel() {
+    var videos = document.getElementsByTagName('video');
+    var vh = window.innerHeight, vw = window.innerWidth, best = null, bestSeen = 0;
+    for (var i = 0; i < videos.length; i++) {
+      var r = videos[i].getBoundingClientRect();
+      if (!isReelSized(r)) continue;
+      var seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      if (seen < r.height * 0.4 || r.right <= vw * 0.3 || r.left >= vw * 0.7) continue;
+      if (seen > bestSeen && isVisible(videos[i])) { best = videos[i]; bestSeen = seen; }
+    }
+    return best;
+  }
+
+  function onReelPage() {
+    if (mode === 'reelsViewer') return true;
+    if (mode !== 'content') return false;
+    try { return new RegExp(cfg.reelPathPattern).test(location.pathname); } catch (e) { return false; }
+  }
+
+  function scrollsVertically(el) {
+    if (el.scrollHeight <= el.clientHeight + 4) return false;
+    var o = getComputedStyle(el).overflowY;
+    return o === 'auto' || o === 'scroll';
+  }
+
+  function holdsReel(el) {
+    var videos = el.getElementsByTagName('video');
+    for (var i = 0; i < videos.length; i++) {
+      if (videos[i].getBoundingClientRect().width >= window.innerWidth * 0.45) return true;
+    }
+    return false;
+  }
+
+  /** Comments and similar panels may scroll; what holds the reel may not. */
+  function reelScrollFree(target) {
+    var reel = findReel();
+    for (var el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (holdsReel(el)) return false;
+      if (scrollsVertically(el)) {
+        // The player itself, before its video has loaded.
+        if (!reel && el.clientHeight >= window.innerHeight * 0.8) return false;
+        // The end of the comments must not carry on into the reels behind them.
+        el.style.overscrollBehaviorY = 'contain';
+        return true;
+      }
+      if (closestAny(el, list(cfg.selectors.dialog)) === el) return true;
+    }
+    return false;
+  }
+
+  function updateReelLock() {
+    var reel = null, want = false;
+    if (list(cfg.reelLockModes).indexOf(mode) >= 0 && document.body) {
+      reel = findReel();
+      want = !!reel || onReelPage();
+    }
+    if (want !== reelLocked) {
+      reelLocked = want;
+      updateLockListeners();
+    }
+    if (want !== reelListening) {
+      reelListening = want;
+      var act = want ? 'addEventListener' : 'removeEventListener';
+      window[act]('touchstart', onReelStart, { capture: true, passive: true });
+      window[act]('pointerdown', onReelStart, { capture: true, passive: true });
+      window[act]('touchmove', onReelMove, { capture: true, passive: false });
+      window[act]('pointermove', onReelMove, { capture: true, passive: true });
+      window[act]('touchend', onReelEnd, { capture: true, passive: false });
+      window[act]('pointerup', onReelEnd, { capture: true, passive: true });
+      window[act]('wheel', onReelWheel, { capture: true, passive: false });
+      window[act]('scroll', onReelScroll, { capture: true, passive: true });
+      if (!want) gesture = null;
+    }
+    if (!reel) return;
+    if (reelPin && reelPin.video.isConnected) {
+      holdReel();
+      return;
+    }
+    var scroller = reel.parentElement;
+    while (scroller && scroller !== document.body && !scrollsVertically(scroller)) scroller = scroller.parentElement;
+    if (!scroller || scroller === document.body) scroller = document.scrollingElement;
+    // The player first moves to the reel that was opened; hold it only once it has settled.
+    reelPin = { video: reel, scroller: scroller, top: null, at: Date.now() + 700 };
+    setTimeout(settleReel, 750);
+  }
+
+  function settleReel() {
+    if (!reelPin || reelPin.top !== null) return;
+    if (Date.now() < reelPin.at) { setTimeout(settleReel, 100); return; }
+    var shown = findReel();
+    if (!shown) { reelPin = null; return; }
+    reelPin.video = shown;
+    reelPin.top = shown.getBoundingClientRect().top;
+  }
+
+  function holdReel() {
+    var pin = reelPin;
+    if (!pin || pin.top === null || !pin.scroller || !pin.video.isConnected) return;
+    var off = pin.video.getBoundingClientRect().top - pin.top;
+    // Small shifts are the layout breathing; another reel is most of a screen away.
+    if (Math.abs(off) > 24) pin.scroller.scrollTop += off;
+  }
+
+  function onReelScroll(e) {
+    if (reelPin && (e.target === reelPin.scroller || e.target === document)) holdReel();
+  }
+
+  window.addEventListener('resize', function () {
+    // Keyboard, rotation: the reel's place on screen changes, find it again.
+    if (reelPin) { reelPin.top = null; reelPin.at = Date.now() + 400; setTimeout(settleReel, 450); }
+  }, true);
+
+  function pointOf(e) {
+    var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    return { x: t.clientX, y: t.clientY };
+  }
+
+  function onReelStart(e) {
+    if (e.touches && e.touches.length > 1) return;
+    if (e.type === 'touchstart' && gesture && Date.now() - gesture.at < 60) return;  // pointerdown came first
+    var p = pointOf(e);
+    gesture = { x: p.x, y: p.y, at: Date.now(), kind: reelScrollFree(e.target) ? 'free' : null };
+  }
+
+  /** The site has seen the finger go down: tell it the gesture is over, not that it moved. */
+  function cancelForSite(e) {
+    try {
+      if (e.touches) {
+        e.target.dispatchEvent(new TouchEvent('touchcancel', {
+          bubbles: true, touches: [], targetTouches: [], changedTouches: Array.prototype.slice.call(e.touches)
+        }));
+      } else {
+        e.target.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: e.pointerId, pointerType: e.pointerType }));
+      }
+    } catch (err) { /* ignore */ }
+  }
+
+  function onReelMove(e) {
+    if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
+    if (gesture && gesture.kind === 'free') return;
+    if (e.touches && e.touches.length > 1) return;    // pinch
+    var p = pointOf(e);
+    if (!gesture) gesture = { x: p.x, y: p.y, at: 0, kind: reelScrollFree(e.target) ? 'free' : 'blocked' };
+    if (gesture.kind === 'free') return;
+    if (gesture.kind === null) {
+      var dx = Math.abs(p.x - gesture.x), dy = Math.abs(p.y - gesture.y);
+      if (dx < 6 && dy < 6) {
+        if (e.touches && e.cancelable) e.preventDefault();
+        return;
+      }
+      if (dx > dy * 1.2) { gesture.kind = 'free'; return; }
+      gesture.kind = 'blocked';
+    }
+    var flag = e.touches ? 'touchCancelled' : 'pointerCancelled';
+    if (!gesture[flag]) { gesture[flag] = true; cancelForSite(e); }
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  function onReelEnd(e) {
+    var blocked = gesture && gesture.kind === 'blocked';
+    if (e.type === 'touchend' || e.pointerType === 'mouse') gesture = null;
+    if (!blocked) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  function onReelWheel(e) {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || reelScrollFree(e.target)) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (!reelLocked || SCROLL_KEYS.indexOf(e.key) < 0 || e.key === ' ') return;
+    var t = e.target, tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+    if (t !== document.body && reelScrollFree(t)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }, true);
 
   // ---------------------------------------------------------------- add story
@@ -593,6 +930,7 @@
       ensureStyle();
       updateCover();
       hideNav();
+      updateReelLock();
       hideOtherContent();
       silenceBlockedPage();
     } catch (e) { /* never break the page */ }
@@ -651,10 +989,14 @@
       /** Re-reads rules.json and the verdict from the app (new rules, feed opened/closed). */
       refresh: function () { loadConfig(); recheck(); enforce(); },
       go: go,
+      /** The app put this page in the background / brought it back. */
+      sleep: function () { setAsleep(true); },
+      wake: function () { setAsleep(false); },
       addStory: addStory,
       addStoryTarget: addStoryTarget,
       state: function () {
-        return { mode: mode, contentId: contentId, tray: trayRect, cover: coverState, nav: !!(navEl && navEl.isConnected) };
+        return { mode: mode, contentId: contentId, tray: trayRect, cover: coverState, nav: !!(navEl && navEl.isConnected),
+          reel: reelLocked, curtain: curtainUntil > 0, asleep: asleep };
       }
     },
     enumerable: false
@@ -664,4 +1006,5 @@
   updateLockListeners();
   startObserver();
   commitLocation(true);
+  report('ready', mode);
 })();
