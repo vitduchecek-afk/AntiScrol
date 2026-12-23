@@ -91,6 +91,8 @@ expect_no_crash() {
   else
     ok "no crash in logcat ($1)"
   fi
+  # The dialogs are switched off (see below), so a frozen app has to be looked up in the log.
+  if adb logcat -d -b all | grep -q "ANR in $PKG"; then bad "the app stopped responding ($1)"; fi
 }
 
 app_log() { adb logcat -d -s AntiScrol:D | grep -v '^-----' || true; }
@@ -110,6 +112,9 @@ tap_until_gone() {
 }
 
 note "device"
+# The emulator's own launcher keeps freezing, and the "isn't responding" window swallows the
+# taps meant for the app. No such windows; expect_no_crash finds a freeze of our app in the log.
+adb shell settings put global hide_error_dialogs 1
 sleep 20   # let the freshly booted launcher settle
 adb shell getprop ro.build.version.release | sed 's/^/  Android /'
 adb shell dumpsys webviewupdate | grep -i "current webview package" | sed 's/^ */  /'
