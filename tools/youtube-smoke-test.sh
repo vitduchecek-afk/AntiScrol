@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol Shorts, run by CI:
-#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links|restart>
+#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links|restart|feed-links>
 #
 # The stand-in app has YouTube's package name, view ids and labels, so the real service runs
 # against it unchanged. What it cannot show is a change inside the real YouTube.
@@ -39,6 +39,8 @@ expect_screen() { # expect_screen <text> <what it means>
 expect_seen()     { if fake_log | grep -qF "$1"; then ok "$2"; else bad "$2: no '$1'"; fi; }
 expect_not_seen() { if fake_log | grep -qF "$1"; then bad "$2: '$1' happened"; else ok "$2"; fi; }
 
+expect_log()      { if service_log | grep -qF "$1"; then ok "$2"; else bad "$2: no '$1' in the log"; fi; }
+
 in_front() { adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | head -1; }
 expect_youtube_in_front() { if in_front | grep -q "$YT"; then ok "YouTube is still open ($1)"; else bad "YouTube was left ($1): $(in_front)"; fi; }
 
@@ -55,6 +57,16 @@ read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr 'x' 
 DPI=$(adb shell wm density | tail -1 | grep -oE '[0-9]+')
 dp()    { echo $(( $1 * DPI / 160 )); }
 swipe() { adb shell input swipe $((W / 2)) $((H * $1 / 100)) $((W / 2)) $((H * $2 / 100)) "${3:-250}"; }
+
+# On a slow emulator a swipe sometimes snaps back; then the guard rightly does nothing.
+swipe_to_next() { for _ in 1 2 3 4; do swipe 85 15 "$(( RANDOM % 80 + 120 ))"; sleep 1; [[ $(fake_screen) == "screen=reel page=0" ]] || return 0; done; }
+# Drags a little, holds still and lets go, so that there is no fling to carry it over.
+half_swipe() {
+  local x=$((W / 2)) y
+  adb shell input motionevent DOWN $x $((H * 60 / 100))
+  for y in 57 54 51 48 48 48; do adb shell input motionevent MOVE $x $((H * y / 100)); sleep 0.1; done
+  adb shell input motionevent UP $x $((H * 48 / 100))
+}
 
 enable_service()  { adb shell settings put secure enabled_accessibility_services "$SERVICE"; adb shell settings put secure accessibility_enabled 1; sleep 3; }
 disable_service() { adb shell settings delete secure enabled_accessibility_services > /dev/null; sleep 2; }
@@ -76,7 +88,7 @@ adb shell settings put global hide_error_dialogs 1
 sleep 8
 adb install -r "$FAKE_APK" | tail -1
 
-if [[ $PART == feed ]]; then # ------------------------------------------------------------
+if [[ $PART == feed* ]]; then # ------------------------------------------------------------
 
 note "release APK: first run and switching on"
 adb install -r "$RELEASE_APK" | tail -1
@@ -107,7 +119,7 @@ disable_service
 adb install -r "$DEBUG_APK" | tail -1
 enable_service
 
-if [[ $PART == feed ]]; then # ------------------------------------------------------------
+if [[ $PART == feed* ]]; then # ------------------------------------------------------------
 
 note "feed"
 open_feed; screenshot feed
@@ -162,7 +174,8 @@ adb shell input keyevent KEYCODE_HOME; sleep 3; screenshot launcher
 expect_no_window tab "no cover on the home screen"
 expect_no_window sheet "no tile on the home screen"
 
-elif [[ $PART == links ]]; then # ------------------------------------------------------------
+fi
+if [[ $PART == *links ]]; then # ------------------------------------------------------------
 
 note "a Short from a link"
 open_link; screenshot linked-short
@@ -172,7 +185,8 @@ expect_seen "liked 0" "taps reach it"
 expect_screen "screen=reel page=0" "a tap does not close it"
 sleep 12
 expect_screen "screen=reel page=0" "it still plays after the link window is over"
-adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 45 / 100)) 1200; sleep 3
+half_swipe; sleep 3
+expect_log "player scroll" "the half swipe moved the player"
 expect_screen "screen=reel page=0" "a half swipe that snaps back is fine"
 
 note "leaving the linked Short and coming back"
@@ -181,7 +195,8 @@ adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; 
 expect_screen "screen=reel page=0" "it is still allowed"
 
 note "swiping to the next Short"
-swipe 75 25; sleep 1; screenshot next-short; sleep 4
+swipe_to_next; screenshot next-short; sleep 4
+expect_log "CLOSE_NEXT" "it was recognised as the next one"
 expect_screen "screen=home" "the next Short was closed"
 expect_youtube_in_front "after the next Short"
 adb shell input tap $((W / 4)) $SHORT_Y; sleep 4
@@ -237,7 +252,8 @@ expect_no_window tab "the covers go with the service"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-again
 expect_no_crash "debug build"
 
-else # --------------------------------------------------------------------------------
+fi
+if [[ $PART == restart ]]; then # ------------------------------------------------------------
 
 # The service gets stopped and started by updates and by the system. It has to pick up in the
 # middle of YouTube, over and over; this once failed in one run out of two.
@@ -246,7 +262,10 @@ for round in 1 2 3 4 5 6; do
   note "restart $round, with YouTube in front"
   clear_log
   disable_service
-  if (( round % 2 )); then adb install -r "$DEBUG_APK" | tail -1; fi
+  case $round in
+    1|4) adb install -r "$RELEASE_APK" | tail -1; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1 ;;
+    2|5) adb install -r "$DEBUG_APK" | tail -1 ;;
+  esac
   enable_service
   expect_window tab "covered without leaving YouTube"
   open_feed
@@ -265,7 +284,7 @@ for round in 1 2 3; do
   sleep 3
   expect_screen "screen=reel page=0" "it survived"
   expect_window tab "the tab is covered"
-  swipe 75 25; sleep 4
+  swipe_to_next; sleep 4
   expect_screen "screen=home" "the next one is closed"
 done
 expect_no_crash "restarts"

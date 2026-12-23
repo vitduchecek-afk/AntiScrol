@@ -71,7 +71,7 @@ class FakeActivity : Activity() {
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrollStateChanged(view: RecyclerView, state: Int) {
                     val now = (layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()
-                    if (now >= 0 && now != page) {
+                    if (now >= 0 && now != page && visibility == View.VISIBLE) {
                         page = now
                         say("screen=reel page=$page")
                     }
@@ -116,6 +116,7 @@ class FakeActivity : Activity() {
 
     private fun openReels() {
         page = 0
+        reels.stopScroll()
         reels.scrollToPosition(0)
         reels.visibility = View.VISIBLE
         say("screen=reel page=0")
