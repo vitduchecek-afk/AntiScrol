@@ -1,4 +1,4 @@
-name: AntiScrol Shorts build
+name: AntiScrol Plus build
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
       - 'youtube/**'
       - 'youtube-core/**'
       - 'youtube-fake/**'
+      - 'instagram-fake/**'
       - 'tools/youtube-*'
       - 'gradle/**'
       - '*.gradle.kts'
@@ -43,23 +44,24 @@ jobs:
       - name: Unit tests and APKs
         run: |
           ./gradlew --no-daemon --parallel :youtube-core:test \
-            :youtube:assembleRelease :youtube:assembleDebug :youtube-fake:assembleDebug
+            :youtube:assembleRelease :youtube:assembleDebug :youtube-fake:assembleDebug :instagram-fake:assembleDebug
           mkdir apk
-          cp youtube/build/outputs/apk/release/youtube-release.apk apk/AntiScrolShorts.apk
+          cp youtube/build/outputs/apk/release/youtube-release.apk apk/AntiScrolPlus.apk
           cp youtube/build/outputs/apk/debug/youtube-debug.apk apk/debug.apk
-          cp youtube-fake/build/outputs/apk/debug/youtube-fake-debug.apk apk/fake.apk
+          cp youtube-fake/build/outputs/apk/debug/youtube-fake-debug.apk apk/fake-youtube.apk
+          cp instagram-fake/build/outputs/apk/debug/instagram-fake-debug.apk apk/fake-instagram.apk
           ls -l apk
 
       - name: The app must not be able to reach the internet
         run: |
           AAPT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
-          "$AAPT" dump permissions apk/AntiScrolShorts.apk
-          ! "$AAPT" dump permissions apk/AntiScrolShorts.apk | grep -q INTERNET
+          "$AAPT" dump permissions apk/AntiScrolPlus.apk
+          ! "$AAPT" dump permissions apk/AntiScrolPlus.apk | grep -q INTERNET
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AntiScrolShorts-apk
-          path: apk/AntiScrolShorts.apk
+          name: AntiScrolPlus-apk
+          path: apk/AntiScrolPlus.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -74,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [feed-links, restart-a, restart-b, restart-c]
+        part: [youtube, instagram, switches, restart-a, restart-b, restart-c]
     steps:
       - uses: actions/checkout@v4
 
@@ -89,7 +91,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # The plain image: it has no YouTube, so the stand-in can take its name.
+      # The plain image: it has no YouTube, so the stand-in can take its name. Instagram neither.
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -100,7 +102,7 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/youtube-smoke-test.sh apk/AntiScrolShorts.apk apk/debug.apk apk/fake.apk ${{ matrix.part }}
+          script: bash tools/youtube-smoke-test.sh apk ${{ matrix.part }}
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -125,23 +127,24 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: AntiScrolShorts-apk
+          name: AntiScrolPlus-apk
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="shorts-v$(tr -d '[:space:]' < youtube/version.txt)"
+          TAG="plus-v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<'NOTES'
-          Omezí Shorts v oficiální aplikaci YouTube. Zbytek YouTube zůstává.
+          Prototyp: Instagram i YouTube v jedné aplikaci. Používáš oficiální aplikace a AntiScrol tě jen vrátí zpět z Reels a Shorts.
 
-          Stáhni `AntiScrolShorts.apk` a nainstaluj ho do telefonu s Androidem 8 nebo novějším. Aplikace tě provede zapnutím.
-          Testovací sestavení: v aktuálním YouTube zatím nebylo vyzkoušené.
+          Stáhni `AntiScrolPlus.apk`. Nainstaluje se jako aktualizace AntiScrol Shorts 0.1.0, povolení zůstane.
+          Návrat: odinstaluj ji a nainstaluj AntiScrol Shorts 0.1.0, původní AntiScrol pro Instagram funguje dál.
+          V aktuálním Instagramu zatím nebyla vyzkoušená.
           NOTES
           # Never "latest": the download link of the Instagram app points there.
-          gh release create "$TAG" AntiScrolShorts.apk --target "$GITHUB_SHA" --latest=false \
-            --title "AntiScrol Shorts ${TAG#shorts-v}" --notes-file notes.md
+          gh release create "$TAG" AntiScrolPlus.apk --target "$GITHUB_SHA" --latest=false --prerelease \
+            --title "AntiScrol Plus ${TAG#plus-v} (prototyp)" --notes-file notes.md
 
   # What the real YouTube does on an emulator with Google apps. Only a look around: the version
   # in the image is old and may insist on an update, so the result decides nothing.

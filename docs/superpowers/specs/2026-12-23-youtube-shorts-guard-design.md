@@ -1,5 +1,8 @@
 # AntiScrol Shorts – návrh
 
+> **Změna ve verzi 0.2.0:** zakrývání záložky a náhledů, popsané níže, je na přání uživatele pryč (problikávalo).
+> Zůstalo jen vracení zpět a přibyl oficiální Instagram. Platný popis chování je v `youtube/README.md`.
+
 **Záměr:** Oficiální aplikace YouTube zůstane, jak je (účet, notifikace, stahování, Premium), jen bez
 nekonečného scrollování Shorts. Schváleno uživatelem 23. 12. 2026.
 

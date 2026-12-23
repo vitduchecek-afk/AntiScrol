@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,8 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,9 +35,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -50,8 +48,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.antiscrol.shorts.BuildConfig
-import cz.antiscrol.shorts.CoverTheme
 import cz.antiscrol.shorts.R
+import cz.antiscrol.shorts.Settings
+import cz.antiscrol.shorts.guard.INSTAGRAM
+import cz.antiscrol.shorts.guard.YOUTUBE
 
 enum class Status {
     /** The permission has not been given yet. */
@@ -66,13 +66,13 @@ enum class Status {
 @Composable
 fun MainScreen(
     status: Status,
-    youTubeInstalled: Boolean,
-    coverTheme: CoverTheme,
-    onEnabledChanged: (Boolean) -> Unit,
-    onCoverThemeChanged: (CoverTheme) -> Unit,
+    settings: Settings,
+    installed: Set<String>,
+    onSettingsChanged: (Settings) -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    onOpenYouTube: () -> Unit,
+    onOpenApp: (String) -> Unit,
+    onSendDiary: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
@@ -86,10 +86,10 @@ fun MainScreen(
                 if (status == Status.SETUP || status == Status.STUCK) {
                     Setup(status == Status.STUCK, onOpenAccessibility, onOpenAppInfo)
                 } else {
-                    Home(status == Status.ON, youTubeInstalled, coverTheme, onEnabledChanged, onCoverThemeChanged, onOpenYouTube)
+                    Home(settings, installed, onSettingsChanged, onOpenApp, onSendDiary)
                 }
                 Text(
-                    "AntiScrol Shorts ${BuildConfig.VERSION_NAME}  ·  bez reklam, bez internetu",
+                    "AntiScrol Plus ${BuildConfig.VERSION_NAME}  ·  bez reklam, bez internetu",
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -109,15 +109,15 @@ private fun Setup(stuck: Boolean, onOpenAccessibility: () -> Unit, onOpenAppInfo
         LogoMark(64.dp)
         Spacer(Modifier.height(28.dp))
         Text(
-            if (stuck) "Ochrana se zastavila." else "Celý YouTube.\nJen bez Shorts.",
+            if (stuck) "Ochrana se zastavila." else "Instagram i YouTube.\nJen bez nekonečna.",
             style = MaterialTheme.typography.headlineMedium,
         )
         Spacer(Modifier.height(12.dp))
         Text(
             if (stuck) {
-                "Povolení máš zapnuté, ale telefon službu zastavil. Vypni AntiScrol Shorts v Usnadnění přístupu a zase ho zapni."
+                "Povolení máš zapnuté, ale telefon službu zastavil. Vypni AntiScrol Plus v Usnadnění přístupu a zase ho zapni."
             } else {
-                "YouTube používáš dál jako dosud. AntiScrol v něm jen zavře Shorts, abys v nich nezůstal viset."
+                "Obě aplikace používáš dál jako dosud. AntiScrol tě jen vrátí zpět, když otevřeš Reels nebo Shorts."
             },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -127,7 +127,7 @@ private fun Setup(stuck: Boolean, onOpenAccessibility: () -> Unit, onOpenAppInfo
 
     Section {
         Step(1, "Otevři Usnadnění přístupu", "Tlačítkem níže.")
-        Step(2, "Najdi AntiScrol Shorts", "Bývá v části Stažené nebo Nainstalované aplikace.")
+        Step(2, "Najdi AntiScrol Plus", "Bývá v části Stažené nebo Nainstalované aplikace.")
         Step(3, "Zapni ho a potvrď", "Pak se vrať sem.")
     }
 
@@ -136,7 +136,7 @@ private fun Setup(stuck: Boolean, onOpenAccessibility: () -> Unit, onOpenAppInfo
     if (Build.VERSION.SDK_INT >= 33 && !stuck) {
         Section(R.drawable.ic_help, "Je volba šedá nebo píše „Omezené nastavení“?") {
             Body(
-                "Android tak chrání aplikace stažené mimo Obchod Play. Nejdřív na AntiScrol Shorts v Usnadnění přístupu " +
+                "Android tak chrání aplikace stažené mimo Obchod Play. Nejdřív na AntiScrol Plus v Usnadnění přístupu " +
                     "klepni, pak otevři Informace o aplikaci, vpravo nahoře ⋮ a Povolit omezená nastavení. Potom to zkus znovu.",
             )
             Spacer(Modifier.height(14.dp))
@@ -146,8 +146,8 @@ private fun Setup(stuck: Boolean, onOpenAccessibility: () -> Unit, onOpenAppInfo
 
     Section(R.drawable.ic_shield, "K čemu to povolení je") {
         Body(
-            "Aplikace díky němu vidí obrazovku YouTube a může za tebe stisknout Zpět. U ostatních aplikací zjišťuje jen to, " +
-                "že jsi do nich přešel. Nic neukládá a nemá přístup k internetu.",
+            "Aplikace díky němu pozná, která obrazovka Instagramu nebo YouTube je otevřená, a může za tebe stisknout Zpět. " +
+                "Texty ani zprávy nečte. U ostatních aplikací zjišťuje jen to, že jsi do nich přešel. Nemá přístup k internetu.",
         )
     }
 }
@@ -170,37 +170,86 @@ private fun Step(number: Int, title: String, text: String) {
 
 @Composable
 private fun Home(
-    on: Boolean,
-    youTubeInstalled: Boolean,
-    coverTheme: CoverTheme,
-    onEnabledChanged: (Boolean) -> Unit,
-    onCoverThemeChanged: (CoverTheme) -> Unit,
-    onOpenYouTube: () -> Unit,
+    settings: Settings,
+    installed: Set<String>,
+    onChange: (Settings) -> Unit,
+    onOpenApp: (String) -> Unit,
+    onSendDiary: () -> Unit,
 ) {
     Row(Modifier.padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         LogoMark(44.dp)
         Spacer(Modifier.width(14.dp))
-        Text("AntiScrol Shorts", style = MaterialTheme.typography.titleLarge)
+        Text("AntiScrol Plus", style = MaterialTheme.typography.titleLarge)
     }
 
-    StatusCard(on, onEnabledChanged)
+    StatusCard(settings.enabled) { onChange(settings.copy(enabled = it)) }
 
-    if (youTubeInstalled) {
-        PrimaryButton("Otevřít YouTube", onOpenYouTube)
-    } else {
-        Section { Body("Aplikace YouTube v telefonu není. Až ji nainstaluješ, ochrana v ní začne fungovat sama.") }
+    AppCard(R.drawable.ic_photo, "Instagram", INSTAGRAM in installed, { onOpenApp(INSTAGRAM) }) {
+        Toggle("Bez Reels", "Vrátí tě zpět. Reel ze zprávy nebo z odkazu se přehraje, ale jen ten jeden.", settings.reels, settings.enabled) {
+            onChange(settings.copy(reels = it))
+        }
+        Toggle("Krátký feed", "Po pár příspěvcích tě vrátí nahoru ke stories.", settings.feed, settings.enabled) {
+            onChange(settings.copy(feed = it))
+        }
+        Toggle("Krátké Objevovat", "Po chvíli scrollování tě vrátí nahoru. Hledat můžeš dál.", settings.explore, settings.enabled) {
+            onChange(settings.copy(explore = it))
+        }
     }
 
+    AppCard(R.drawable.ic_play, "YouTube", YOUTUBE in installed, { onOpenApp(YOUTUBE) }) {
+        Toggle("Bez Shorts", "Vrátí tě zpět. Short z odkazu se přehraje, ale jen ten jeden.", settings.shorts, settings.enabled) {
+            onChange(settings.copy(shorts = it))
+        }
+    }
+
+    Section(R.drawable.ic_help, "Něco nesedí?") {
+        Body(
+            "Udělej v Instagramu nebo YouTube to, co nefunguje, vrať se sem a pošli záznam. Jsou v něm jen názvy prvků " +
+                "na obrazovce, žádné texty, jména ani zprávy.",
+        )
+        Spacer(Modifier.height(14.dp))
+        OutlinedButton(onClick = onSendDiary, shape = CircleShape) { Text("Poslat záznam") }
+    }
+}
+
+@Composable
+private fun AppCard(
+    @DrawableRes icon: Int,
+    name: String,
+    installed: Boolean,
+    onOpen: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Section {
-        Fact(R.drawable.ic_tab, "Záložka Shorts je pryč", "Místo ve spodní liště zůstane prázdné.")
-        Fact(R.drawable.ic_close, "Shorts se neotevřou", "Náhledy jsou překryté, a když na některý klepneš, hned se zavře.")
-        Fact(R.drawable.ic_link, "Short z odkazu se přehraje", "Jeden, třeba ze zprávy. Přejetím na další skončí.")
+        Row(Modifier.padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(icon)
+            Spacer(Modifier.width(14.dp))
+            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (installed) TextButton(onClick = onOpen) { Text("Otevřít") }
+        }
+        if (installed) content() else Body("V telefonu není. Až aplikaci nainstaluješ, ochrana v ní začne fungovat sama.")
+        Spacer(Modifier.height(6.dp))
     }
+}
 
-    Section(R.drawable.ic_palette, "Barva překrytí") {
-        Body("Má splynout s YouTube. Když v něm máš jiný vzhled než v telefonu, nastav ho tady.")
-        Spacer(Modifier.height(12.dp))
-        CoverThemeChips(coverTheme, onCoverThemeChanged)
+@Composable
+private fun Toggle(title: String, text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .alpha(if (enabled) 1f else 0.5f)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(2.dp))
+            Body(text)
+        }
+        Spacer(Modifier.width(16.dp))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -223,7 +272,7 @@ private fun StatusCard(on: Boolean, onEnabledChanged: (Boolean) -> Unit) {
             Text(if (on) "Ochrana běží" else "Ochrana je vypnutá", style = MaterialTheme.typography.headlineSmall, color = title)
             Spacer(Modifier.height(4.dp))
             Text(
-                if (on) "Shorts jsou v YouTube zavřené." else "Shorts teď v YouTube fungují normálně.",
+                if (on) "Reels a Shorts tě vrátí zpět." else "Instagram i YouTube teď fungují bez omezení.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = text,
             )
@@ -237,46 +286,6 @@ private fun StatusCard(on: Boolean, onEnabledChanged: (Boolean) -> Unit) {
                 checkedThumbColor = Color(0xFF0B3328),
             ),
         )
-    }
-}
-
-@Composable
-private fun Fact(@DrawableRes icon: Int, title: String, text: String) {
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        IconBadge(icon)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(2.dp))
-            Body(text)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CoverThemeChips(selected: CoverTheme, onSelect: (CoverTheme) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (theme in CoverTheme.entries) {
-            FilterChip(
-                selected = theme == selected,
-                onClick = { onSelect(theme) },
-                label = {
-                    Text(
-                        when (theme) {
-                            CoverTheme.SYSTEM -> "Podle telefonu"
-                            CoverTheme.LIGHT -> "Světlá"
-                            CoverTheme.DARK -> "Tmavá"
-                        },
-                    )
-                },
-                shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
-        }
     }
 }
 

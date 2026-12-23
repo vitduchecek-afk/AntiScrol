@@ -4,6 +4,7 @@
 
     <queries>
         <package android:name="com.google.android.youtube" />
+        <package android:name="com.instagram.android" />
         <!-- To tell the home screen from other apps. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

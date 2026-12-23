@@ -1,32 +1,47 @@
-# AntiScrol Shorts
+# AntiScrol Plus (prototyp)
 
-Omezí Shorts v **oficiální aplikaci YouTube**. Zbytek YouTube (účet, notifikace, stahování, Premium) zůstává.
+Omezí nekonečná videa v **oficiálních aplikacích Instagram a YouTube**. Nic nezakrývá: všechno zůstává vidět,
+jen tě AntiScrol vrátí zpět. Přihlašuješ se normálně v těch aplikacích.
 
-| V YouTube | Co se stane |
+| Kde | Co se stane |
 |---|---|
-| Záložka Shorts | překrytá, nejde na ni klepnout |
-| Náhledy Shorts domů, v hledání a pod videem | překryté; scrollovat přes ně jde, při rychlém švihu mohou probliknout |
-| Klepnutí na Short uvnitř YouTube | hned se zavře |
-| Short z odkazu v jiné aplikaci | přehraje se; přejetí na další ho zavře |
-| Běžná videa, miniaturní přehrávač, obraz v obraze | beze změny |
+| Instagram: záložka Reels | vrátí tě na záložku, ze které jsi přišel |
+| Instagram: reel z feedu nebo z Objevovat | hned se zavře |
+| Instagram: reel ze zprávy, z odkazu, z profilu, ze story | přehraje se; přejetí na další tě vrátí |
+| Instagram: feed a Objevovat | asi po dvou obrazovkách tě vrátí nahoru |
+| Instagram: zprávy, stories, profily, hledání, komentáře | beze změny |
+| YouTube: záložka Shorts a Short uvnitř YouTube | hned se zavře |
+| YouTube: Short z odkazu v jiné aplikaci | přehraje se; přejetí na další ho zavře |
+| YouTube: běžná videa, miniaturní přehrávač, obraz v obraze | beze změny |
+
+Reels, feed, Objevovat a Shorts mají každý svůj vypínač.
 
 ## Zapnutí
-1. Nainstaluj `AntiScrolShorts.apk` a otevři ji.
-2. **Otevřít Usnadnění přístupu** → **AntiScrol Shorts** → zapnout a potvrdit.
+1. Nainstaluj `AntiScrolPlus.apk` a otevři ji. Je to aktualizace AntiScrol Shorts 0.1.0, povolení zůstane.
+2. Při první instalaci: **Otevřít Usnadnění přístupu** → **AntiScrol Plus** → zapnout a potvrdit.
 3. Hlásí-li Android 13+ „Omezené nastavení“: Informace o aplikaci → ⋮ → **Povolit omezená nastavení** a bod 2 zopakovat.
 
-## Soukromí
-Aplikace nemá oprávnění k internetu (kontroluje se při každém sestavení) a nic neukládá. Čte jen obrazovku YouTube;
-u ostatních aplikací zjišťuje název balíčku, aby poznala, že Short otevřel odkaz.
+## Návrat ke staré verzi
+Odinstaluj AntiScrol Plus a nainstaluj vydání `shorts-v0.1.0`. Původní AntiScrol pro Instagram (vlastní okno
+s přihlášením) je samostatná aplikace a tohle se jí nedotýká.
 
-## Když to po aktualizaci YouTube přestane fungovat
-Přehrávač se pozná podle vnitřních názvů a náhledy podle popisků pro čtečky obrazovky. Obojí je na jednom místě:
-`youtube-core/src/main/kotlin/cz/antiscrol/shorts/core/ScreenReader.kt`.
+## Soukromí
+Aplikace nemá oprávnění k internetu (kontroluje se při každém sestavení). V Instagramu a YouTube se ptá jen na názvy
+prvků na obrazovce, texty nečte. U ostatních aplikací zjišťuje název balíčku, aby poznala, že video otevřel odkaz.
+Záznam pro řešení potíží je jen v paměti a odejde, jen když ho sám někomu pošleš.
+
+## Když to po aktualizaci přestane fungovat
+Obrazovky se poznají podle vnitřních názvů prvků. Jsou na konci `InstagramGuard.kt` a `YouTubeGuard.kt`
+v `youtube-core/src/main/kotlin/cz/antiscrol/shorts/core/`. Skutečné názvy ukáže záznam (**Poslat záznam** v aplikaci).
+Neznámou obrazovku AntiScrol nechá být.
 
 ## Moduly
 - `youtube-core` – rozhodování bez závislosti na Androidu, pokryté testy.
 - `youtube` – služba Usnadnění přístupu a obrazovka aplikace.
-- `youtube-fake` – náhrada YouTube jen pro test na emulátoru (`tools/youtube-smoke-test.sh`), nikdy se nevydává.
+- `youtube-fake`, `instagram-fake` – náhrady jen pro test na emulátoru (`tools/youtube-smoke-test.sh`), nikdy se nevydávají.
+
+Balíček `cz.antiscrol.shorts` a třída `ShortsService` se nesmí přejmenovat: Android by zapomněl udělené povolení.
 
 ## Vydání
-Zvyš číslo ve `youtube/version.txt` a nahraj změnu. Když projdou testy, GitHub Actions vytvoří vydání `shorts-v…`. Nesmí být označené jako „latest“: na to vede odkaz ke stažení AntiScrol pro Instagram.
+Zvyš číslo ve `youtube/version.txt` a nahraj změnu. Když projdou testy, GitHub Actions vytvoří vydání `plus-v…`. Nesmí být
+označené jako „latest“: na to vede odkaz ke stažení AntiScrol pro Instagram.

@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 #
-# Emulator test of AntiScrol Shorts, run by CI:
-#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links|restart*|feed-links>
+# Emulator test of AntiScrol Plus, run by CI:
+#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|switches|restart*>
 #
-# The stand-in app has YouTube's package name, view ids and labels, so the real service runs
-# against it unchanged. What it cannot show is a change inside the real YouTube.
+# The stand-in apps have the package names and view ids of YouTube and Instagram, so the real
+# service runs against them unchanged. What they cannot show is a change inside the real apps.
 #
-# No uiautomator here: it switches accessibility services off while it runs. The stand-in
-# reports its screen to logcat instead, and the covers are visible in dumpsys window.
+# No uiautomator here: it switches accessibility services off while it runs. The stand-ins
+# report their screens to logcat instead.
 set -u
 
-RELEASE_APK=$1
-DEBUG_APK=$2
-FAKE_APK=$3
-PART=$4   # the parts are independent, CI runs them side by side
+RELEASE_APK=$1/AntiScrolPlus.apk
+DEBUG_APK=$1/debug.apk
+FAKES=("$1/fake-youtube.apk" "$1/fake-instagram.apk")
+PART=$2   # the parts are independent, CI runs them side by side
 PKG=cz.antiscrol.shorts
 SERVICE=$PKG/$PKG.guard.ShortsService
 YT=com.google.android.youtube
+IG=com.instagram.android
+APP=$YT   # the app the helpers below work with
 OUT=smoke-out
 mkdir -p "$OUT"
 failures=0
@@ -28,7 +30,7 @@ note() { echo; echo "### $*"; }
 screenshot() { shot=$((shot + 1)); adb exec-out screencap -p > "$OUT/$(printf '%02d' "$shot")-$1.png" 2>/dev/null || true; }
 
 service_log() { adb logcat -d -s AntiScrolShorts:D | grep -v '^-----' || true; }
-fake_log()    { adb logcat -d -s FakeYouTube:I | grep -v '^-----' || true; }
+fake_log()    { adb logcat -d -s FakeYouTube:I FakeInstagram:I | grep -v '^-----' || true; }
 fake_screen() { fake_log | grep -o 'screen=.*' | tail -1 | tr -d '\r'; }
 clear_log()   { service_log >> "$OUT/service.log"; adb logcat -c; }
 
@@ -42,11 +44,8 @@ expect_not_seen() { if fake_log | grep -qF "$1"; then bad "$2: '$1' happened"; e
 expect_log()      { if service_log | grep -qF "$1"; then ok "$2"; else bad "$2: no '$1' in the log"; fi; }
 
 in_front() { adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | head -1; }
-expect_youtube_in_front() { if in_front | grep -q "$YT"; then ok "YouTube is still open ($1)"; else bad "YouTube was left ($1): $(in_front)"; fi; }
-
-has_window() { adb shell dumpsys window windows | grep -q "Window #.*AntiScrolShorts:$1"; }
-expect_window()    { if has_window "$1"; then ok "$2"; else bad "$2: no '$1' window"; fi; }
-expect_no_window() { if has_window "$1"; then bad "$2: '$1' window is there"; else ok "$2"; fi; }
+expect_in_front() { if in_front | grep -q "$APP"; then ok "the app is still open ($1)"; else bad "the app was left ($1): $(in_front)"; fi; }
+expect_nothing_drawn() { if adb shell dumpsys window windows | grep -q "ty=ACCESSIBILITY_OVERLAY"; then bad "something is drawn over the app ($1)"; else ok "nothing is drawn over the app ($1)"; fi; }
 
 expect_no_crash() {
   if adb logcat -d -b crash | grep -q "$PKG"; then bad "crash ($1)"; adb logcat -d -b crash | tail -40; else ok "no crash ($1)"; fi
@@ -59,7 +58,7 @@ dp()    { echo $(( $1 * DPI / 160 )); }
 swipe() { adb shell input swipe $((W / 2)) $((H * $1 / 100)) $((W / 2)) $((H * $2 / 100)) "${3:-250}"; }
 
 # On a slow emulator a swipe sometimes snaps back; then the guard rightly does nothing.
-swipe_to_next() { for _ in 1 2 3 4; do swipe 85 15 "$(( RANDOM % 80 + 120 ))"; sleep 1; [[ $(fake_screen) == "screen=reel page=0" ]] || return 0; done; }
+swipe_to_next() { for _ in 1 2 3 4; do swipe 85 15 "$(( RANDOM % 80 + 120 ))"; sleep 1; [[ $(fake_screen) == *" page=0" ]] || return 0; done; }
 # Drags a little, holds still and lets go, so that there is no fling to carry it over.
 half_swipe() {
   local x=$((W / 2)) y
@@ -70,47 +69,60 @@ half_swipe() {
 
 enable_service()  { adb shell settings put secure enabled_accessibility_services "$SERVICE"; adb shell settings put secure accessibility_enabled 1; sleep 3; }
 disable_service() { adb shell settings delete secure enabled_accessibility_services > /dev/null; sleep 2; }
-open_feed()  { adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $YT; clear_log; adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 4; }
+open_feed()  { adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $APP; clear_log; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 4; }
 other_app()  { adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 3; }
-send_link()  { adb shell am start -n $YT/cz.antiscrol.fakeyoutube.FakeActivity --ez short true > /dev/null; sleep "${1:-4}"; }
-open_link()  { adb shell am force-stop $YT; other_app; clear_log; send_link; }
+send_link()  { fake "--ez short true --ez reel true"; sleep "${1:-3}"; }
+fake()       { local a=fakeyoutube; [[ $APP == "$IG" ]] && a=fakeinstagram; adb shell am start -n $APP/cz.antiscrol.$a.FakeActivity $1 > /dev/null; sleep 1; }
+return_to_app() { adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
+open_link()  { adb shell am force-stop $APP; other_app; clear_log; send_link; }
 
 # Fixed places of the stand-in's layout, below the status bar.
 STATUS=$(adb shell dumpsys window | grep -oE 'statusBars.*frame=\[0,0\]\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+\]$' | head -1 | tr -d ']')
 STATUS=${STATUS:-$(dp 24)}
+at() { echo $(( STATUS + $(dp "$1") )); }   # that many dp below the status bar
 VIDEO_Y=$((STATUS + $(dp 170)))
 SHORT_Y=$((STATUS + $(dp 480)))
 NAV=$(adb shell dumpsys window | grep -oE 'navigationBars.*frame=\[0,[0-9]+\]' | grep -oE '[0-9]+\]$' | head -1 | tr -d ']')
 TAB_Y=$(( ${NAV:-$H} - $(dp 28) ))
+tap() { adb shell input tap "$1" "$2"; }
+ig_tab() { tap $((W * (2 * $1 - 1) / 10)) $TAB_Y; sleep "${2:-3}"; }   # 1 feed, 2 reels, 3 messages, 4 explore, 5 profile
 echo "screen ${W}x$H @$DPI, status bar $STATUS, nav bar at ${NAV:-?}"
 
 adb shell settings put global hide_error_dialogs 1
 sleep 8
-adb install -r "$FAKE_APK" | tail -1
+for apk in "${FAKES[@]}"; do adb install -r "$apk" | tail -1; done
 
-if [[ $PART == feed* ]]; then # ------------------------------------------------------------
+if [[ $PART == youtube || $PART == switches ]]; then # ----------------------------------------------
 
 note "release APK: first run and switching on"
 adb install -r "$RELEASE_APK" | tail -1
 clear_log
 adb shell am start -W -n $PKG/.MainActivity | grep -E "Status|TotalTime" | sed 's/^/  /'
-sleep 6; screenshot setup
-adb shell cmd uimode night yes > /dev/null; sleep 3; screenshot setup-dark; adb shell cmd uimode night no > /dev/null; sleep 2
-swipe 80 20; sleep 2; screenshot setup-bottom
+sleep 5; screenshot setup
+if [[ $PART == switches ]]; then
+  adb shell cmd uimode night yes > /dev/null; sleep 3; screenshot setup-dark; adb shell cmd uimode night no > /dev/null; sleep 2
+  swipe 80 20; sleep 2; screenshot setup-bottom; swipe 20 80
+fi
 enable_service; sleep 2; screenshot home
-adb shell cmd uimode night yes > /dev/null; sleep 3; screenshot home-dark; adb shell cmd uimode night no > /dev/null; sleep 2
+if [[ $PART == switches ]]; then
+  swipe 80 20; sleep 2; screenshot home-bottom; swipe 20 80; sleep 1
+  adb shell cmd uimode night yes > /dev/null; sleep 3; screenshot home-dark; adb shell cmd uimode night no > /dev/null; sleep 2
+fi
 if adb shell dumpsys accessibility | tr -d '\n' | grep -q "Bound services.*AntiScrol"; then ok "the system runs the service"; else bad "the service is not bound"; fi
-expect_no_crash "release, own screens"
 
 note "release APK: the essentials work after optimisation"
-open_feed; screenshot feed-release
-expect_window tab "the Shorts tab is covered"
-expect_window sheet "the shelf is covered"
-adb shell input tap $((W / 4)) $SHORT_Y; sleep 1; screenshot closing; sleep 3
-expect_seen "screen=reel" "the tap reached the Short"
+APP=$YT; open_feed
+tap $((W / 4)) $SHORT_Y; sleep 3
+expect_seen "screen=reel" "the tap opened a Short"
 expect_screen "screen=home" "the Short was closed"
-expect_youtube_in_front "release"
-expect_no_crash "release, in YouTube"
+expect_in_front "YouTube, release"
+APP=$IG; open_feed
+ig_tab 2
+expect_seen "screen=reels" "the tap opened the Reels tab"
+expect_screen "screen=feed" "it went back to the feed"
+expect_in_front "Instagram, release"
+APP=$YT
+expect_no_crash "release"
 
 fi # --------------------------------------------------------------------------------
 
@@ -119,136 +131,204 @@ disable_service
 adb install -r "$DEBUG_APK" | tail -1
 enable_service
 
-if [[ $PART == feed* ]]; then # ------------------------------------------------------------
+if [[ $PART == youtube ]]; then # ------------------------------------------------------------
 
-note "feed"
+note "the feed is left as it is"
 open_feed; screenshot feed
-expect_window tab "the Shorts tab is covered"
-expect_window sheet "the shelf is covered"
+expect_nothing_drawn "feed"
 
-note "tapping the covered Shorts tab"
-adb shell input tap $((W * 3 / 10)) $TAB_Y; sleep 1; screenshot tab-tapped; sleep 2
-expect_not_seen "screen=reel" "the tap did not reach the tab"
+note "the Shorts tab"
+tap $((W * 3 / 10)) $TAB_Y; sleep 0.3; expect_nothing_drawn "closing"; sleep 3
+expect_seen "screen=reel" "it opened"
+expect_screen "screen=home" "and went back"
+expect_in_front "after the Shorts tab"
 
-note "tapping a Short in the feed"
-adb shell input tap $((W / 4)) $SHORT_Y; sleep 4
-expect_seen "screen=reel" "the tap went through the cover"
-expect_screen "screen=home" "the Short was closed"
-expect_youtube_in_front "after closing a Short"
-sleep 3; expect_window sheet "the shelf is covered again"
-expect_no_window notice "the message went away"
+note "a Short in the feed"
+clear_log; tap $((W / 4)) $SHORT_Y; sleep 3
+expect_seen "screen=reel" "it opened"
+expect_screen "screen=home" "and went back"
+expect_in_front "after a Short"
 
-note "the feed scrolls under the covers"
-adb shell input swipe $((W / 4)) $SHORT_Y $((W / 4)) $((SHORT_Y - $(dp 130))) 700; sleep 2; screenshot feed-scrolled
-expect_window sheet "the shelf is still covered"
-expect_not_seen "screen=reel page=1" "scrolling opened nothing"
-swipe 75 25 120; sleep 3; screenshot feed-after-fling
-swipe 25 75 120; swipe 25 75 120; swipe 25 75 120; sleep 3
-expect_youtube_in_front "after scrolling"
+note "scrolling"
+clear_log
+for _ in 1 2 3; do swipe 75 25 150; done; sleep 2; screenshot feed-scrolled
+for _ in 1 2 3; do swipe 25 75 150; done; sleep 2
+expect_not_seen "screen=reel" "opened nothing"
+expect_in_front "after scrolling"
 
 note "a regular video is left alone"
 open_feed
-adb shell input tap $((W / 2)) $VIDEO_Y; sleep 5; screenshot regular-video
+tap $((W / 2)) $VIDEO_Y; sleep 4; screenshot regular-video
 expect_screen "screen=watch" "the video stays open"
-expect_no_window sheet "nothing is drawn over it"
 swipe 85 45; swipe 85 45; sleep 3
 expect_screen "screen=watch" "scrolling under the video is fine"
-adb shell input keyevent KEYCODE_BACK; sleep 3
+adb shell input keyevent KEYCODE_BACK; sleep 2
 expect_screen "screen=home" "back returns to the feed"
-expect_window sheet "covers are back"
-
-note "a dialog over the feed is not covered"
-adb shell am start -n $YT/cz.antiscrol.fakeyoutube.FakeActivity --ez dialog true > /dev/null; sleep 3; screenshot dialog
-expect_no_window sheet "covers stepped aside"
-adb shell input keyevent KEYCODE_BACK; sleep 3
-expect_window sheet "covers are back after the dialog"
-
-note "notification shade"
-adb shell cmd statusbar expand-notifications; sleep 3; screenshot shade
-expect_no_window sheet "nothing is drawn over the shade"
-adb shell cmd statusbar collapse; sleep 3
-expect_window sheet "covers are back after the shade"
-
-note "leaving YouTube"
-adb shell input keyevent KEYCODE_HOME; sleep 3; screenshot launcher
-expect_no_window tab "no cover on the home screen"
-expect_no_window sheet "no tile on the home screen"
-
-fi
-if [[ $PART == *links ]]; then # ------------------------------------------------------------
 
 note "a Short from a link"
 open_link; screenshot linked-short
 expect_screen "screen=reel page=0" "the linked Short plays"
-adb shell input tap $((W / 2)) $((H / 2)); sleep 2
+tap $((W / 2)) $((H / 2)); sleep 2
 expect_seen "liked 0" "taps reach it"
-expect_screen "screen=reel page=0" "a tap does not close it"
-sleep 12
+sleep 10
 expect_screen "screen=reel page=0" "it still plays after the link window is over"
 half_swipe; sleep 3
-expect_log "player scroll" "the half swipe moved the player"
+expect_log "scroll Scroll" "the half swipe moved the player"
 expect_screen "screen=reel page=0" "a half swipe that snaps back is fine"
-
-note "leaving the linked Short and coming back"
-adb shell input keyevent KEYCODE_HOME; sleep 3
-adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 4
-expect_screen "screen=reel page=0" "it is still allowed"
-
-note "swiping to the next Short"
-swipe_to_next; screenshot next-short; sleep 4
-expect_log "CLOSE_NEXT" "it was recognised as the next one"
+adb shell input keyevent KEYCODE_HOME; sleep 2; return_to_app; sleep 3
+expect_screen "screen=reel page=0" "it is still allowed after a visit to the home screen"
+clear_log; swipe_to_next; sleep 3
+expect_log "going back: Back, scrolled" "swiping was recognised"
 expect_screen "screen=home" "the next Short was closed"
-expect_youtube_in_front "after the next Short"
-adb shell input tap $((W / 4)) $SHORT_Y; sleep 4
+expect_in_front "after the next Short"
+tap $((W / 4)) $SHORT_Y; sleep 3
 expect_screen "screen=home" "the link does not allow another one from the feed"
 
 note "a second link right after"
 other_app; send_link
 expect_screen "screen=reel page=0" "the second linked Short plays"
-adb shell input keyevent KEYCODE_BACK; sleep 3
-expect_screen "screen=home" "back closes it"
-
-note "a link that opens YouTube cold, then the feed"
-open_link
-expect_screen "screen=reel page=0" "it plays"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-adb shell input tap $((W / 4)) $SHORT_Y; sleep 4
-expect_screen "screen=home" "a Short from the feed afterwards is closed"
+expect_screen "screen=home" "back closes it"
 
 note "Shorts straight from the home screen"
 adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $YT; sleep 1; clear_log
-send_link 5
+send_link 4
 expect_screen "screen=home" "closed: nobody sent it"
+expect_no_crash "YouTube"
+
+fi
+if [[ $PART == instagram ]]; then # ------------------------------------------------------------
+APP=$IG
+
+note "the Reels tab"
+open_feed; screenshot ig-feed
+expect_nothing_drawn "feed"
+ig_tab 2
+expect_seen "screen=reels" "it opened"
+expect_screen "screen=feed" "and went back to the feed"
+ig_tab 5; ig_tab 2
+expect_screen "screen=profile" "from the profile it goes back to the profile"
+ig_tab 1; sleep 4
+expect_screen "screen=feed" "the player left alive behind does not matter"
+expect_in_front "after the Reels tab"
+
+note "a reel in the feed"
+clear_log; tap $((W / 2)) $(at 300); sleep 3
+expect_seen "screen=viewer" "it opened"
+expect_screen "screen=feed" "and went back"
+expect_in_front "after a reel"
+
+note "the feed goes back to the top"
+clear_log
+swipe 70 40 400; sleep 2
+expect_not_seen "top of feed" "a little scrolling is fine"
+for _ in 1 2 3 4 5 6 7 8; do fake_log | grep -q "top of feed" && break; swipe 80 30 200; sleep 0.7; done
+expect_seen "top of feed" "then it went up"
+sleep 3; screenshot ig-feed-top
+expect_screen "screen=feed" "still in the feed"
+if [[ $(fake_log | grep -o 'list=feed at=.*' | tail -1 | tr -d '\r') == "list=feed at=0" ]]; then ok "it is at the top"; else bad "it is not at the top: $(fake_log | grep list=feed | tail -2)"; fi
+if (( $(fake_log | grep -c "top of feed") < 3 )); then ok "without repeating itself"; else bad "it kept pressing"; fi
+
+note "a reel from a message"
+ig_tab 3; tap $((W / 2)) $(at 100); sleep 2
+expect_screen "screen=chat" "the chat is open"
+swipe 80 30 200; swipe 80 30 200; swipe 80 30 200; swipe 80 30 200; swipe 30 80 100; swipe 30 80 100; swipe 30 80 100; swipe 30 80 100; sleep 2
+expect_screen "screen=chat" "a chat scrolls freely"
+clear_log; tap $((W / 2)) $(at 100); sleep 4; screenshot ig-sent-reel
+expect_screen "screen=viewer page=0" "the sent reel plays"
+tap $((W / 2)) $((H / 2)); sleep 1
+expect_seen "liked 0" "taps reach it"
+half_swipe; sleep 3
+expect_screen "screen=viewer page=0" "a half swipe that snaps back is fine"
+swipe_to_next; sleep 3
+expect_log "going back: Back, scrolled" "swiping was recognised"
+expect_screen "screen=chat" "the next one goes back to the chat"
+tap $((W / 2)) $(at 100); sleep 3
+expect_screen "screen=viewer page=0" "another sent reel plays"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+note "stories, comments and profiles are left alone"
+open_feed; tap $((W / 2)) $(at 110); sleep 4
+expect_screen "screen=story" "a story stays open"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+fake "--es go comments"; sleep 1; clear_log
+for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
+expect_not_seen "top of" "comments scroll freely"
+adb shell input keyevent KEYCODE_BACK; sleep 1; ig_tab 5; clear_log
+for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
+expect_not_seen "top of" "a profile scrolls freely"
+
+note "Explore"
+ig_tab 4; clear_log
+for _ in 1 2 3 4 5 6 7 8; do fake_log | grep -q "top of explore" && break; swipe 80 30 200; sleep 0.7; done
+expect_seen "top of explore" "it goes back to the top"
+sleep 4; clear_log; tap $((W / 2)) $(at 120); sleep 3
+expect_seen "screen=viewer" "a reel opened"
+expect_screen "screen=explore" "and went back"
+tap $((W / 2)) $(at 250); sleep 2
+expect_screen "screen=posts" "a photo opens"
+for _ in 1 2 3 4 5 6 7 8; do [[ $(fake_screen) == screen=posts ]] || break; swipe 80 30 200; sleep 0.7; done; sleep 2
+expect_screen "screen=explore" "the posts under it do not go on forever"
+tap $((W / 2)) $(at 28); sleep 3; clear_log
+for _ in 1 2 3 4 5 6; do swipe 45 15 200; sleep 0.4; done; sleep 2
+expect_not_seen "top of" "searching is left alone"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+note "a reel from a link"
+open_link
+expect_screen "screen=viewer page=0" "the linked reel plays"
+swipe_to_next; sleep 3
+expect_screen "screen=feed" "the next one goes back"
+expect_in_front "after the next reel"
+
+note "from Instagram to YouTube"
+fake "--es go chat"; sleep 2; clear_log
+APP=$YT; send_link 4
+expect_screen "screen=reel page=0" "a Short sent in a message plays"
+swipe_to_next; sleep 3
+expect_screen "screen=home" "the next one is closed"
+expect_no_crash "Instagram"
+
+fi
+if [[ $PART == switches ]]; then # ------------------------------------------------------------
 
 note "rotation"
-open_feed
-adb shell cmd window user-rotation lock 1; sleep 5; screenshot landscape
+APP=$YT; open_feed
+adb shell cmd window user-rotation lock 1; sleep 4; screenshot landscape
 if adb shell dumpsys display | grep -m1 -o 'mCurrentOrientation=[0-9]' | grep -q '=1'; then ok "the screen really turned"; else bad "the screen did not turn"; fi
-expect_youtube_in_front "landscape"
-expect_window tab "the tab is covered in landscape"
-adb shell cmd window user-rotation lock 0; sleep 5; screenshot portrait-again
-expect_window tab "the tab is covered after rotating back"
+expect_in_front "landscape"
+adb shell cmd window user-rotation lock 0; sleep 4
+clear_log; tap $((W / 4)) $SHORT_Y; sleep 3
+expect_seen "screen=reel" "a Short opened after turning back"
+expect_screen "screen=home" "and was closed"
 
-note "dark covers"
-adb shell cmd uimode night yes > /dev/null; sleep 4; screenshot feed-dark-covers
-adb shell cmd uimode night no > /dev/null; sleep 2
+note "one part switched off"
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
+tap $((W / 2)) $(at 305); sleep 2; screenshot reels-off
+expect_log "reels=false" "the switch reached the service"
+APP=$IG; open_feed; ig_tab 2 4
+expect_screen "screen=reels" "the Reels tab works normally"
+APP=$YT; open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
+expect_screen "screen=home" "Shorts are still closed"
 
-note "switched off in the app"
-adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 4
-adb shell input tap $((W / 2)) $((STATUS + $(dp 145))); sleep 2; screenshot paused
-if service_log | grep -q "enabled=false"; then ok "the switch reached the service"; else bad "the switch did nothing"; fi
-open_feed
-expect_no_window tab "nothing is covered"
-adb shell input tap $((W / 4)) $SHORT_Y; sleep 4
+note "everything switched off"
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
+tap $((W / 2)) $(at 145); sleep 2; screenshot paused
+expect_log "enabled=false" "the switch reached the service"
+open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
 expect_screen "screen=reel" "Shorts work normally"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
-adb shell input tap $((W / 2)) $((STATUS + $(dp 145))); sleep 2
-open_feed
-expect_window tab "covered again after switching on"
+tap $((W / 2)) $(at 145); sleep 2
+open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
+expect_screen "screen=home" "closed again after switching on"
+
+note "the log for troubleshooting"
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
+for _ in 1 2 3; do swipe 80 20; done; sleep 2; screenshot home-end
+expect_log "names: " "it has the names of what was on screen"
 
 note "the permission taken away"
 disable_service
-expect_no_window tab "the covers go with the service"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-again
 expect_no_crash "debug build"
 
@@ -256,56 +336,47 @@ fi
 if [[ $PART == restart* ]]; then # ------------------------------------------------------------
 
 # The service gets stopped and started by updates and by the system. It has to pick up in the
-# middle of YouTube, over and over; this once failed in one run out of two.
-open_feed
+# middle of an app, over and over; this once failed in one run out of two.
+APP=$YT; open_feed
 works() {
-  expect_window tab "covered without leaving YouTube"
-  open_feed
-  expect_window tab "covered after opening YouTube again"
-  adb shell input tap $((W / 4)) $SHORT_Y; sleep 3
-  expect_screen "screen=home" "a Short is closed"
+  clear_log; tap $((W / 4)) $SHORT_Y; sleep 3
+  expect_seen "screen=reel" "a Short opened"
+  expect_screen "screen=home" "it is closed without leaving YouTube"
+  open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
+  expect_screen "screen=home" "it is closed after opening YouTube again"
 }
-bound() { adb shell dumpsys accessibility | grep -E 'Bound services|Binding services|Crashed services|Enabled services' | cut -c1-160 | sed 's/^ */      | /'; }
 for round in 1 2 3; do
   note "update $round with the guard on and YouTube in front"
-  clear_log
-  adb install -r "$DEBUG_APK" | tail -1; sleep 5
-  works; bound
+  adb install -r "$DEBUG_APK" | tail -1; sleep 4
+  works
 done
 for round in 1 2 3 4 5 6; do
   note "restart $round, with YouTube in front"
-  clear_log
   disable_service
   if (( round % 2 )); then adb install -r "$RELEASE_APK" | tail -1; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1; fi
   enable_service
-  works; bound
-  adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 4; screenshot "status-$round"
-  adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 3
+  works
 done
 for round in 1 2 3; do
   note "quick switching between apps $round"
   open_link
   expect_screen "screen=reel page=0" "the linked Short plays"
-  for _ in 1 2 3; do
-    adb shell input keyevent KEYCODE_HOME; sleep 0.4
-    adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 0.6
-  done
+  for _ in 1 2 3; do adb shell input keyevent KEYCODE_HOME; sleep 0.4; return_to_app; sleep 0.6; done
   sleep 3
   expect_screen "screen=reel page=0" "it survived"
-  expect_window tab "the tab is covered"
-  swipe_to_next; sleep 4
+  swipe_to_next; sleep 3
   expect_screen "screen=home" "the next one is closed"
 done
 expect_no_crash "restarts"
 
 fi # --------------------------------------------------------------------------------
 
-note "how long reading the screen took"
-service_log | grep -oE 'in [0-9]+ ms' | sort -t' ' -k2 -n | awk '{v[NR]=$2} END {if (NR) print "  " NR " readings, median " v[int((NR+1)/2)] " ms, worst " v[NR] " ms"}'
-
+note "how long a look at the screen took"
 service_log >> "$OUT/service.log"
+grep -oE 'looked in [0-9]+ ms' "$OUT/service.log" | sort -t' ' -k3 -n | awk '{v[NR]=$3} END {if (NR) print "  " NR " looks, median " v[int((NR+1)/2)] " ms, worst " v[NR] " ms"}'
+
 if [[ $failures -ne 0 ]]; then
-  note "whole service log"; cut -c1-260 "$OUT/service.log" | head -400
+  note "whole service log"; cut -c1-260 "$OUT/service.log" | tail -400
   note "accessibility state"; adb shell dumpsys accessibility | grep -vE '^\s*$' | head -60 | cut -c1-300
 fi
 
