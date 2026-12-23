@@ -9,8 +9,10 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.antiscrol.shorts.guard.ShortsService
@@ -18,6 +20,7 @@ import cz.antiscrol.shorts.guard.YOUTUBE
 import cz.antiscrol.shorts.ui.MainScreen
 import cz.antiscrol.shorts.ui.ShortsTheme
 import cz.antiscrol.shorts.ui.Status
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
@@ -36,11 +39,16 @@ class MainActivity : ComponentActivity() {
         coverTheme = prefs.coverTheme
         setContent {
             val running by ShortsService.running.collectAsStateWithLifecycle()
+            // After a cold start the system needs a moment to connect the service again.
+            var waited by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(2_000)
+                waited = true
+            }
             ShortsTheme {
                 MainScreen(
                     status = when {
-                        running && enabled -> Status.ON
-                        running -> Status.PAUSED
+                        (running || allowed && !waited) -> if (enabled) Status.ON else Status.PAUSED
                         allowed -> Status.STUCK
                         else -> Status.SETUP
                     },

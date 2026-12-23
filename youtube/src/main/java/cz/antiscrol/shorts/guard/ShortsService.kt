@@ -44,8 +44,10 @@ class ShortsService : AccessibilityService() {
     private var inYouTube = false
 
     // Looking at the screen
-    private var lookPending = false
     private var lastLook = 0L
+
+    /** Last sign of the user doing something. Without one the screen is watched only lightly. */
+    private var lastActive = 0L
 
     /** How many times in a row the system did not list YouTube's window. */
     private var misses = 0
@@ -153,6 +155,8 @@ class ShortsService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!::overlays.isInitialized || !prefs.enabled) return
         val fromYouTube = event.packageName?.toString() == YOUTUBE
+        // A playing video changes its content all the time; a Short cannot open from that alone.
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) lastActive = now()
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 log("window of ${event.packageName} (${event.className})")
@@ -225,14 +229,14 @@ class ShortsService : AccessibilityService() {
 
     // ------------------------------------------------------------------ the player
 
+    private fun pace(interval: Long) = if (now() - lastActive < ACTIVE_MS) interval else interval * IDLE_FACTOR
+
     private fun lookSoon() {
-        if (lookPending) return
-        lookPending = true
-        main.postDelayed(lookNow, (lastLook + LOOK_EVERY_MS - now()).coerceIn(0, LOOK_EVERY_MS))
+        main.removeCallbacks(lookNow)
+        main.postDelayed(lookNow, (lastLook + pace(LOOK_EVERY_MS) - now()).coerceAtLeast(0))
     }
 
     private fun look() {
-        lookPending = false
         lastLook = now()
         if (!inYouTube || !prefs.enabled || closing) return
         val window = TreeReader.findYouTube(windows)
@@ -312,7 +316,7 @@ class ShortsService : AccessibilityService() {
 
     private fun readCoversSoon() {
         main.removeCallbacks(readNow)
-        main.postDelayed(readNow, (maxOf(lastRead + READ_EVERY_MS, movingUntil) - now()).coerceAtLeast(0))
+        main.postDelayed(readNow, (maxOf(lastRead + pace(READ_EVERY_MS), movingUntil) - now()).coerceAtLeast(0))
     }
 
     /** Reads the whole YouTube window on another thread; it can take a while on slow phones. */
@@ -396,6 +400,8 @@ class ShortsService : AccessibilityService() {
 
         private const val LOOK_EVERY_MS = 80L
         private const val READ_EVERY_MS = 250L
+        private const val ACTIVE_MS = 3_000L
+        private const val IDLE_FACTOR = 5
         private const val SETTLE_MS = 180L
         private const val OPENING_MS = 400L
         private const val MISS_RETRY_MS = 300L

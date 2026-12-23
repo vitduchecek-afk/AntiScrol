@@ -28,4 +28,5 @@ Přehrávač se pozná podle vnitřních názvů a náhledy podle popisků pro �
 - `youtube` – služba Usnadnění přístupu a obrazovka aplikace.
 - `youtube-fake` – náhrada YouTube jen pro test na emulátoru (`tools/youtube-smoke-test.sh`), nikdy se nevydává.
 
-Vydání téhle aplikace nesmí být na GitHubu označené jako „latest“: na to vede odkaz ke stažení AntiScrol pro Instagram.
+## Vydání
+Zvyš číslo ve `youtube/version.txt` a nahraj změnu. Když projdou testy, GitHub Actions vytvoří vydání `shorts-v…`. Nesmí být označené jako „latest“: na to vede odkaz ke stažení AntiScrol pro Instagram.

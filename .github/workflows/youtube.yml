@@ -113,6 +113,36 @@ jobs:
         if: always()
         run: pip install -q pillow && python3 tools/contact-sheet.py smoke-out
 
+  # A version from youtube/version.txt that has not been released yet goes out once the tests pass.
+  release:
+    needs: smoke
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: AntiScrolShorts-apk
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="shorts-v$(tr -d '[:space:]' < youtube/version.txt)"
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
+          cat > notes.md <<'NOTES'
+          Omezí Shorts v oficiální aplikaci YouTube. Zbytek YouTube zůstává.
+
+          Stáhni `AntiScrolShorts.apk` a nainstaluj ho do telefonu s Androidem 8 nebo novějším. Aplikace tě provede zapnutím.
+          Testovací sestavení: v aktuálním YouTube zatím nebylo vyzkoušené.
+          NOTES
+          # Never "latest": the download link of the Instagram app points there.
+          gh release create "$TAG" AntiScrolShorts.apk --target "$GITHUB_SHA" --latest=false \
+            --title "AntiScrol Shorts ${TAG#shorts-v}" --notes-file notes.md
+
   # What the real YouTube does on an emulator with Google apps. Only a look around: the version
   # in the image is old and may insist on an update, so the result decides nothing.
   real:

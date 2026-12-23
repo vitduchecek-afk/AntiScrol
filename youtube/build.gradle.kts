@@ -4,9 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// CI passes -PshortsVersionName=0.1.0. The version code is derived from it so that a newer
-// version always installs over an older one.
-val shortsVersionName = (findProperty("shortsVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "0.1.0"
+// The version code is derived from the name so that a newer version always installs over an older one.
+val shortsVersionName = file("version.txt").readText().trim()
 val shortsVersionCode = shortsVersionName.split(".").map { it.toIntOrNull() ?: 0 }.let { parts ->
     val (major, minor, patch) = List(3) { parts.getOrElse(it) { 0 } }
     major * 10000 + minor * 100 + patch
