@@ -39,7 +39,7 @@ class FakeActivity : Activity() {
         // The bottom layer: once opened, it stays "visible" under everything else.
         screen("reels", pager("reels"), aboveBar = true)
         screen("feed", column(title("Test gram", R.id.main_feed_action_bar), list("feed", 60) { if (it == 0) stories() else post(it) }), aboveBar = true)
-        screen("explore", column(searchBar(), list("explore", 80, ::gridRow)), aboveBar = true)
+        screen("explore", column(searchBar(), list("explore", 80, make = ::gridRow)), aboveBar = true)
         screen("direct", column(title("Zprávy", R.id.direct_inbox_action_bar), list("direct", 30) { row("Kamarád $it") { show("chat") } }), aboveBar = true)
         screen("profile", column(title("Profil", R.id.profile_header_container), list("profile", 60) { row("Moje fotky $it") { openViewer() } }), aboveBar = true)
         screen("chat", column(title("Kamarád", R.id.direct_thread_header), list("chat", 40, R.id.message_list) { row("Reel pro tebe $it") { openViewer() } }))
