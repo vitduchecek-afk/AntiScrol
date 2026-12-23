@@ -6,7 +6,6 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -211,7 +210,6 @@ class ShortsService : AccessibilityService() {
             // when it is complete, so ask again.
             debug("window not listed, try $misses, connection=${serviceInfo != null}, windows=${windows.size}")
             if (Build.VERSION.SDK_INT >= 33) clearCache()
-            if (misses >= DEAD_AFTER_MISSES && serviceInfo == null) return restartProcess()
             if (misses++ < MAX_MISSES) main.postDelayed({ lookSoon() }, MISS_RETRY_MS)
             return
         }
@@ -220,15 +218,6 @@ class ShortsService : AccessibilityService() {
         debug("looked in ${now() - lastLook} ms")
         note(app, guard)
         if (move != null) go(move, "opened")
-    }
-
-    /**
-     * Shortly after an update the system can take its side of the connection back without telling.
-     * Nothing works then and it does not mend itself, but a service whose process dies is connected anew.
-     */
-    private fun restartProcess() {
-        log("connection lost, starting over")
-        Process.killProcess(Process.myPid())
     }
 
     private fun note(app: String, guard: AppGuard) {
@@ -341,7 +330,6 @@ class ShortsService : AccessibilityService() {
         private const val ACTIVE_MS = 3_000L
         private const val MISS_RETRY_MS = 300L
         private const val MAX_MISSES = 10
-        private const val DEAD_AFTER_MISSES = 3
         private const val MAX_STEPS = 3
         private const val STEP_EVERY_MS = 700L
         private const val STEP_CHECK_MS = 100L

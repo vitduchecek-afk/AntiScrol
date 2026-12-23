@@ -67,6 +67,11 @@ half_swipe() {
   adb shell input motionevent UP $x $((H * 48 / 100))
 }
 
+# Not right after an installation: Android announces the update a moment later, and a service that is
+# just starting then gets connected twice and disconnected for good (the second connection's binderDied
+# in AccessibilityServiceConnection). Nobody gets to the settings that fast; an update with the
+# service already on is a different path, tested in the restart part.
+after_install()   { sleep 3; }
 enable_service()  { adb shell settings put secure enabled_accessibility_services "$SERVICE"; adb shell settings put secure accessibility_enabled 1; sleep 3; }
 disable_service() { adb shell settings delete secure enabled_accessibility_services > /dev/null; sleep 2; }
 open_feed()  { adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $APP; clear_log; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 4; }
@@ -128,7 +133,7 @@ fi # ---------------------------------------------------------------------------
 
 note "debug APK"
 disable_service
-adb install -r "$DEBUG_APK" | tail -1
+adb install -r "$DEBUG_APK" | tail -1; after_install
 enable_service
 
 if [[ $PART == youtube ]]; then # ------------------------------------------------------------
@@ -353,13 +358,8 @@ done
 for round in 1 2 3 4 5 6; do
   note "restart $round, with YouTube in front"
   disable_service
-  if (( round % 2 )); then adb install -r "$RELEASE_APK" | tail -1; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1; fi
+  if (( round % 2 )); then adb install -r "$RELEASE_APK" | tail -1; after_install; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1; after_install; fi
   enable_service
-  if service_log | grep -q "connection lost"; then
-    echo "  the connection was lost, what the system did:"
-    adb logcat -d -b main -b system | grep -iE "antiscrol|AccessibilityManager|AccessibilityService" | grep -v "looked in" | tail -60 | cut -c1-220 | sed 's/^/    /'
-    sleep 5
-  fi
   works
 done
 for round in 1 2 3; do
