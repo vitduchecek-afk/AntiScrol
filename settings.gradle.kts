@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AntiScrol"
 include(":app", ":core")
+// AntiScrol Shorts: limits Shorts in the official YouTube app.
+include(":youtube", ":youtube-core", ":youtube-fake")

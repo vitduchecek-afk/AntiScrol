@@ -4,6 +4,7 @@ package cz.antiscrol.shorts.core
 data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width get() = right - left
     val height get() = bottom - top
+    val area get() = if (isEmpty) 0L else width.toLong() * height
     val isEmpty get() = width <= 0 || height <= 0
 
     fun intersects(o: Box) = left < o.right && o.left < right && top < o.bottom && o.top < bottom

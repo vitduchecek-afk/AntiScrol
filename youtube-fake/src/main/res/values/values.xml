@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Fake" parent="android:Theme.Material.Light.NoActionBar">
+        <item tools:targetApi="35" name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+    <!-- View ids of the YouTube app that the guard looks for. -->
+    <item name="results" type="id" />
+    <item name="pivot_bar" type="id" />
+    <item name="reel_recycler" type="id" />
+    <item name="reel_time_bar" type="id" />
+    <item name="watch_player" type="id" />
+    <item name="watch_list" type="id" />
+</resources>

@@ -185,6 +185,15 @@ class ScreenReaderTest {
         assertNotNull(statusBar.tab)
     }
 
+    @Test fun `tiny floating windows do not switch the covers off`() {
+        val edgeHandle = Box(1040, 700, 1080, 1100)
+        assertEquals(1, read(obstacles = listOf(edgeHandle)) { val r = root(); val l = list(r); shelf(l, 500) }.shelves.size)
+    }
+
+    @Test fun `feed is the area covers may move in`() {
+        assertEquals(Box(0, 300, 1080, 2200), read { val r = root(); val l = list(r); shelf(l, 500); bottomBar(r) }.feed)
+    }
+
     @Test fun `nothing is covered while the Shorts player fills the screen`() {
         val screen = read { val r = root(); val l = list(r); shelf(l, 500); add(r, Box(0, 0, 1080, 2200), id = "reel_recycler") }
         assertTrue(screen.playerVisible)
@@ -192,9 +201,9 @@ class ScreenReaderTest {
     }
 
     @Test fun `empty or broken trees are harmless`() {
-        assertEquals(Screen(false, null, emptyList()), ScreenReader.read(emptyList(), window))
+        assertEquals(emptyList<Box>(), ScreenReader.read(emptyList(), window).shelves)
         val cycle = listOf(UiNode(null, "A - play Short", Box(0, 300, 500, 1000), parent = 1), UiNode(null, null, window, parent = 0))
         ScreenReader.read(cycle, window)
-        assertEquals(Screen(false, null, emptyList()), ScreenReader.read(listOf(UiNode("reel_recycler", null, Box(0, 0, 0, 0))), Box(0, 0, 0, 0)))
+        assertEquals(emptyList<Box>(), ScreenReader.read(listOf(UiNode("reel_recycler", null, Box(0, 0, 0, 0))), Box(0, 0, 0, 0)).shelves)
     }
 }

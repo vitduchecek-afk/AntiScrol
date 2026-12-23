@@ -8,6 +8,8 @@ data class Screen(
     val tab: Box?,
     /** Areas with previews of Shorts, one per shelf. */
     val shelves: List<Box>,
+    /** The part of the window the shelves scroll in. */
+    val feed: Box,
 )
 
 /**
@@ -37,13 +39,16 @@ object ScreenReader {
     private val TAB = Regex("""^shorts\b.{0,30}$""", RegexOption.IGNORE_CASE)
 
     fun read(nodes: List<UiNode>, window: Box, obstacles: List<Box> = emptyList()): Screen {
-        if (window.isEmpty) return Screen(false, null, emptyList())
+        if (window.isEmpty) return Screen(false, null, emptyList(), window)
         val tree = Tree(nodes, window)
+        val covering = obstacles.filter { it.area >= window.area * MIN_OBSTACLE }
+        fun isFree(box: Box) = covering.none { it.intersects(box) }
         val bottomBar = tree.largest { it.id == BOTTOM_BAR }
-        val tab = tree.tab(bottomBar)?.takeIf { box -> obstacles.none { it.intersects(box) } }
+        val tab = tree.tab(bottomBar)?.takeIf(::isFree)
         val player = nodes.any { it.visible && it.id in PLAYER_IDS && isFullScreen(it.box, window) }
-        if (player) return Screen(true, tab, emptyList())
-        return Screen(false, tab, tree.shelves(bottomBar).filter { box -> obstacles.none { it.intersects(box) } })
+        if (player) return Screen(true, tab, emptyList(), window)
+        val (shelves, feed) = tree.shelves(bottomBar)
+        return Screen(false, tab, shelves.filter(::isFree), feed)
     }
 
     /** Measured against YouTube's own window, so that it also holds in split screen. */
@@ -53,7 +58,7 @@ object ScreenReader {
     private class Tree(private val nodes: List<UiNode>, private val window: Box) {
 
         fun largest(match: (UiNode) -> Boolean): Box? =
-            nodes.filter { it.visible && !it.box.isEmpty && match(it) }.maxByOrNull { it.box.width.toLong() * it.box.height }?.box
+            nodes.filter { it.visible && !it.box.isEmpty && match(it) }.maxByOrNull { it.box.area }?.box
 
         /** Parents of [node], nearest first. Bounded, so that a broken tree cannot loop. */
         private fun ancestors(node: UiNode): Sequence<UiNode> =
@@ -71,7 +76,8 @@ object ScreenReader {
 
         private fun isTabLabel(node: UiNode) = node.label?.let { TAB.matches(it.trim()) } == true
 
-        fun shelves(bottomBar: Box?): List<Box> {
+        /** The shelves and the area they scroll in. */
+        fun shelves(bottomBar: Box?): Pair<List<Box>, Box> {
             val video = largest { it.id == VIDEO_PLAYER }
             val expanded = video != null && video.width >= window.width * 0.9 &&
                 video.top < window.top + window.height * 0.3
@@ -87,6 +93,8 @@ object ScreenReader {
             val cards = nodes.filter { n ->
                 n.visible && isCard(n) && (!expanded || ancestors(n).any { it.id == BELOW_VIDEO })
             }
+            // The outermost list: a shelf that scrolls sideways is itself only an item of it.
+            cards.firstOrNull()?.let { card -> ancestors(card).lastOrNull { it.scrollable } }?.let { area = area.clip(it.box) }
             val rows = cards
                 .map { card -> card to ancestors(card).filter { it.scrollable }.fold(card.box) { box, list -> box.clip(list.box) } }
                 .filter { !it.second.isEmpty }
@@ -101,13 +109,14 @@ object ScreenReader {
                     groups += Group(card, box)
                 }
             }
-            return groups.map { group ->
+            val shelves = groups.map { group ->
                 val withHeader = header(group)?.union(group.box) ?: group.box
                 val wide = withHeader.width >= window.width * 0.6
                 (if (wide) withHeader.copy(left = window.left, right = window.right) else withHeader).clip(area)
             }.filter { box ->
                 !box.isEmpty && box.height >= window.height * MIN_HEIGHT && panels.none { it.intersects(box) }
             }
+            return shelves to area
         }
 
         private fun isCard(node: UiNode): Boolean {
@@ -135,4 +144,7 @@ object ScreenReader {
     private const val ROW_GAP = 0.04
     private const val HEADER_GAP = 0.05
     private const val MIN_HEIGHT = 0.02
+
+    /** Smaller windows (edge handles, chat bubbles) do not count as covering YouTube. */
+    private const val MIN_OBSTACLE = 0.03
 }

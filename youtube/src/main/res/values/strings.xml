@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AntiScrol Shorts</string>
+    <string name="service_summary">Zavírá Shorts v aplikaci YouTube</string>
+    <string name="service_description">AntiScrol Shorts sleduje obrazovku aplikace YouTube. Když se v ní otevře Short, zavře ho, a překryje záložku a náhledy Shorts.\n\nU ostatních aplikací zjišťuje jen to, že jsi do nich přešel, ne jejich obsah. Nic neukládá a nemá přístup k internetu.</string>
+</resources>
