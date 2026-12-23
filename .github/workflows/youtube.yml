@@ -71,6 +71,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [feed, links]
     steps:
       - uses: actions/checkout@v4
 
@@ -96,11 +100,51 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/youtube-smoke-test.sh apk/AntiScrolShorts.apk apk/debug.apk apk/fake.apk
+          script: bash tools/youtube-smoke-test.sh apk/AntiScrolShorts.apk apk/debug.apk apk/fake.apk ${{ matrix.part }}
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-screenshots
+          name: smoke-screenshots-${{ matrix.part }}
           path: smoke-out
           retention-days: 7
+
+      - name: Print the screenshots as one small picture (base64)
+        if: always()
+        run: pip install -q pillow && python3 tools/contact-sheet.py smoke-out
+
+  # What the real YouTube does on an emulator with Google apps. Only a look around: the version
+  # in the image is old and may insist on an update, so the result decides nothing.
+  real:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apks
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis_playstore
+          profile: pixel_6
+          cores: 3
+          ram-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/youtube-real-look.sh apk/debug.apk
+
+      - name: Print the screenshots as one small picture (base64)
+        if: always()
+        run: pip install -q pillow && python3 tools/contact-sheet.py smoke-out

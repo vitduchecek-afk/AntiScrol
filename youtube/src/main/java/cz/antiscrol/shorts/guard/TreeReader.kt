@@ -24,7 +24,7 @@ object TreeReader {
             // Dialogs of YouTube are separate windows above the main one.
             .sortedBy { it.layer }
             .firstNotNullOfOrNull { window ->
-                window.root?.takeIf { it.packageName == YOUTUBE }?.let { window to it }
+                window.root?.takeIf { it.packageName?.toString() == YOUTUBE }?.let { window to it }
             } ?: return null
         val (window, root) = main
         val obstacles = windows

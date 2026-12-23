@@ -145,12 +145,13 @@ class ShortsService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!::overlays.isInitialized || !prefs.enabled) return
-        val fromYouTube = event.packageName == YOUTUBE
+        val fromYouTube = event.packageName?.toString() == YOUTUBE
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                log("window of ${event.packageName} (${event.className})")
                 val app = appKind(event.packageName?.toString())
                 // A window of ours that is not the active one is just an overlay.
-                val ours = event.packageName == packageName && rootInActiveWindow?.packageName != packageName
+                val ours = event.packageName?.toString() == packageName && rootInActiveWindow?.packageName?.toString() != packageName
                 if (app != null && !ours && !(fromYouTube && isOnlyPictureInPicture())) onApp(app)
                 if (inYouTube) lookSoon()
             }
@@ -173,7 +174,7 @@ class ShortsService : AccessibilityService() {
     }
 
     private fun isOnlyPictureInPicture(): Boolean =
-        windows.any { it.isInPictureInPictureMode && it.root?.packageName == YOUTUBE } &&
+        windows.any { it.isInPictureInPictureMode && it.root?.packageName?.toString() == YOUTUBE } &&
             TreeReader.findYouTube(windows) == null
 
     private fun onApp(app: App) {
@@ -226,6 +227,7 @@ class ShortsService : AccessibilityService() {
         if (!inYouTube || !prefs.enabled || closing) return
         val window = TreeReader.findYouTube(windows)
         if (window == null) {
+            log("YouTube window not found among ${windows.map { "${it.type}/${it.layer}/${it.root?.packageName}" }}")
             clearCovers()
             return
         }

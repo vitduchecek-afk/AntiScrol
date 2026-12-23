@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol Shorts, run by CI:
-#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk>
+#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links>
 #
 # The stand-in app has YouTube's package name, view ids and labels, so the real service runs
 # against it unchanged. What it cannot show is a change inside the real YouTube.
@@ -13,6 +13,7 @@ set -u
 RELEASE_APK=$1
 DEBUG_APK=$2
 FAKE_APK=$3
+PART=$4   # the two parts are independent, CI runs them side by side
 PKG=cz.antiscrol.shorts
 SERVICE=$PKG/$PKG.guard.ShortsService
 YT=com.google.android.youtube
@@ -29,7 +30,7 @@ screenshot() { shot=$((shot + 1)); adb exec-out screencap -p > "$OUT/$(printf '%
 service_log() { adb logcat -d -s AntiScrolShorts:D | grep -v '^-----' || true; }
 fake_log()    { adb logcat -d -s FakeYouTube:I | grep -v '^-----' || true; }
 fake_screen() { fake_log | grep -o 'screen=.*' | tail -1 | tr -d '\r'; }
-clear_log()   { adb logcat -c; }
+clear_log()   { service_log >> "$OUT/service.log"; adb logcat -c; }
 
 expect_screen() { # expect_screen <text> <what it means>
   local now; now=$(fake_screen)
@@ -75,7 +76,8 @@ adb shell settings put global hide_error_dialogs 1
 sleep 8
 adb install -r "$FAKE_APK" | tail -1
 
-# ------------------------------------------------------------------------------------------
+if [[ $PART == feed ]]; then # ------------------------------------------------------------
+
 note "release APK: first run and switching on"
 adb install -r "$RELEASE_APK" | tail -1
 clear_log
@@ -98,11 +100,16 @@ expect_screen "screen=home" "the Short was closed"
 expect_youtube_in_front "release"
 expect_no_crash "release, in YouTube"
 
-# ------------------------------------------------------------------------------------------
-note "debug APK: feed"
+fi # --------------------------------------------------------------------------------
+
+note "debug APK"
 disable_service
 adb install -r "$DEBUG_APK" | tail -1
 enable_service
+
+if [[ $PART == feed ]]; then # ------------------------------------------------------------
+
+note "feed"
 open_feed; screenshot feed
 expect_window tab "the Shorts tab is covered"
 expect_window sheet "the shelf is covered"
@@ -154,6 +161,8 @@ note "leaving YouTube"
 adb shell input keyevent KEYCODE_HOME; sleep 3; screenshot launcher
 expect_no_window tab "no cover on the home screen"
 expect_no_window sheet "no tile on the home screen"
+
+else # --------------------------------------------------------------------------------
 
 note "a Short from a link"
 open_link; screenshot linked-short
@@ -227,8 +236,16 @@ expect_no_window tab "the covers go with the service"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-again
 expect_no_crash "debug build"
 
+fi # --------------------------------------------------------------------------------
+
 note "how long reading the screen took"
 service_log | grep -oE 'in [0-9]+ ms' | sort -t' ' -k2 -n | awk '{v[NR]=$2} END {if (NR) print "  " NR " readings, median " v[int((NR+1)/2)] " ms, worst " v[NR] " ms"}'
+
+service_log >> "$OUT/service.log"
+if [[ $failures -ne 0 ]]; then
+  note "whole service log"; cut -c1-260 "$OUT/service.log" | head -400
+  note "accessibility state"; adb shell dumpsys accessibility | grep -vE '^\s*$' | head -60 | cut -c1-300
+fi
 
 echo
 if [[ $failures -eq 0 ]]; then echo "SMOKE TEST PASSED"; else echo "SMOKE TEST FAILED: $failures check(s)"; fi
