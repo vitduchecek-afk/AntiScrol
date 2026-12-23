@@ -7,8 +7,8 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M42,28h24c4.4,0 8,3.6 8,8v36c0,4.4 -3.6,8 -8,8h-24c-4.4,0 -8,-3.6 -8,-8v-36c0,-4.4 3.6,-8 8,-8z"
-        android:strokeWidth="6.5">
+        android:pathData="M44,31h20c4.4,0 8,3.6 8,8v30c0,4.4 -3.6,8 -8,8h-20c-4.4,0 -8,-3.6 -8,-8v-30c0,-4.4 3.6,-8 8,-8z"
+        android:strokeWidth="6">
         <aapt:attr name="android:strokeColor">
             <gradient
                 android:type="linear"

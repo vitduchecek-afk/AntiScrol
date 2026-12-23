@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol Shorts, run by CI:
-#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links>
+#   tools/youtube-smoke-test.sh <release.apk> <debug.apk> <fake-youtube.apk> <feed|links|restart>
 #
 # The stand-in app has YouTube's package name, view ids and labels, so the real service runs
 # against it unchanged. What it cannot show is a change inside the real YouTube.
@@ -13,7 +13,7 @@ set -u
 RELEASE_APK=$1
 DEBUG_APK=$2
 FAKE_APK=$3
-PART=$4   # the two parts are independent, CI runs them side by side
+PART=$4   # the parts are independent, CI runs them side by side
 PKG=cz.antiscrol.shorts
 SERVICE=$PKG/$PKG.guard.ShortsService
 YT=com.google.android.youtube
@@ -162,7 +162,7 @@ adb shell input keyevent KEYCODE_HOME; sleep 3; screenshot launcher
 expect_no_window tab "no cover on the home screen"
 expect_no_window sheet "no tile on the home screen"
 
-else # --------------------------------------------------------------------------------
+elif [[ $PART == links ]]; then # ------------------------------------------------------------
 
 note "a Short from a link"
 open_link; screenshot linked-short
@@ -235,6 +235,39 @@ disable_service
 expect_no_window tab "the covers go with the service"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-again
 expect_no_crash "debug build"
+
+else # --------------------------------------------------------------------------------
+
+# The service gets stopped and started by updates and by the system. It has to pick up in the
+# middle of YouTube, over and over; this once failed in one run out of two.
+open_feed
+for round in 1 2 3 4 5 6; do
+  note "restart $round, with YouTube in front"
+  clear_log
+  disable_service
+  if (( round % 2 )); then adb install -r "$DEBUG_APK" | tail -1; fi
+  enable_service
+  expect_window tab "covered without leaving YouTube"
+  open_feed
+  expect_window tab "covered after opening YouTube again"
+  adb shell input tap $((W / 4)) $SHORT_Y; sleep 3
+  expect_screen "screen=home" "a Short is closed"
+done
+for round in 1 2 3; do
+  note "quick switching between apps $round"
+  open_link
+  expect_screen "screen=reel page=0" "the linked Short plays"
+  for _ in 1 2 3; do
+    adb shell input keyevent KEYCODE_HOME; sleep 0.4
+    adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 0.6
+  done
+  sleep 3
+  expect_screen "screen=reel page=0" "it survived"
+  expect_window tab "the tab is covered"
+  swipe 75 25; sleep 4
+  expect_screen "screen=home" "the next one is closed"
+done
+expect_no_crash "restarts"
 
 fi # --------------------------------------------------------------------------------
 
