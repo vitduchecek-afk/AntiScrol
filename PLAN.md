@@ -243,10 +243,26 @@ zasekával launcher emulátoru a polykal klepnutí, test proto teď klepnutí op
 Odolnost: když systém ukončí vykreslovací proces stránky (typicky kvůli paměti), aplikace se
 znovu spustí místo pádu (`onRenderProcessGone`).
 
+### Verze 0.3.0 – dvě stránky vedle sebe, jen jeden reel
+
+| Požadavek | Co se udělalo |
+|---|---|
+| Při přepnutí ze Stories na Zprávy problikne feed | Stories a Zprávy jsou dvě samostatné stránky (dva WebView nad sebou). Přepnutí jen změní, která je vidět; předchozí zůstane nahoře, dokud nová nemá hotový obraz. Zprávy se načtou na pozadí pár sekund po Stories (na telefonech s malou pamětí až při prvním otevření). Když úvodní stránku opouští sám web, překrytí drží, dokud starý obsah opravdu nezmizí. |
+| Po reelu od kamaráda šlo scrollovat dál | Zámek dřív platil jen pro adresu `/reels/ID/` a neplatil v dialogu. Teď se pozná i přehrávač otevřený nad konverzací (podle velikosti videa): svislé tahy se k webu vůbec nedostanou, kolečko a šipky také ne, reel se drží na místě, i kdyby stránka posouvala sama, a tlačítka na další reel jsou skrytá. Komentáře, klepnutí a tahy do stran fungují. |
+| Rychlost a plynulost | Přepnutí karet bez načítání; skryté příspěvky se nevykreslují a jejich videa se nespouští; stránka na pozadí nic nepřehrává; při otevření klávesnice se stránka přepočítá jednou místo při každém snímku; cookies se zapisují mimo hlavní vlákno; ukazatel načítání nepřekresluje celou obrazovku; vydané APK prochází optimalizací R8. |
+
+Zavření story nebo reelu od kamaráda vrací do konverzace, ne na Stories. Zpět z první stránky
+Zpráv vede na Stories.
+
+Ověření: `tools/reel-test.js` (skutečné dotyky v Chromiu na napodobeninách přehrávačů; na skriptu
+verze 0.2.2 selhalo 9 kontrol, teď projdou všechny), `tools/inject-test.js`, unit testy `core`
+a smoke test na emulátoru bez přihlášení včetně přepínání obou stránek. **S přihlášeným účtem
+neověřeno**, hlavně jak přesně vypadá přehrávač reelu otevřený ze zpráv.
+
 ### Vydání nové verze
 
 Tag nejde z cloudové relace pushnout přes git. Vydání dělá workflow *Android build* spuštěný
-ručně (Actions → Android build → Run workflow) s vyplněným `release_tag`, např. `v0.2.2`.
+ručně (Actions → Android build → Run workflow) s vyplněným `release_tag`, např. `v0.3.0`.
 
 ### Zapnutí vzdálených pravidel
 
