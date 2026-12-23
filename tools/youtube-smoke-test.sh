@@ -225,7 +225,7 @@ expect_not_seen "top of feed" "a little scrolling is fine"
 for _ in 1 2 3 4 5 6 7 8; do fake_log | grep -q "top of feed" && break; swipe 80 30 200; sleep 0.7; done
 expect_seen "top of feed" "then it went up"
 sleep 3; screenshot ig-feed-top
-expect_screen "screen=feed" "still in the feed"
+expect_not_seen "screen=" "still in the feed"
 if [[ $(fake_log | grep -o 'list=feed at=.*' | tail -1 | tr -d '\r') == "list=feed at=0" ]]; then ok "it is at the top"; else bad "it is not at the top: $(fake_log | grep list=feed | tail -2)"; fi
 if (( $(fake_log | grep -c "top of feed") < 3 )); then ok "without repeating itself"; else bad "it kept pressing"; fi
 
@@ -304,7 +304,7 @@ expect_screen "screen=home" "and was closed"
 
 note "one part switched off"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
-tap $((W / 2)) $(at 305); sleep 2; screenshot reels-off
+tap $((W / 2)) $(at 335); sleep 2; screenshot reels-off
 expect_log "reels=false" "the switch reached the service"
 APP=$IG; open_feed; ig_tab 2 4
 expect_screen "screen=reels" "the Reels tab works normally"
@@ -325,7 +325,7 @@ expect_screen "screen=home" "closed again after switching on"
 note "the log for troubleshooting"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
 for _ in 1 2 3; do swipe 80 20; done; sleep 2; screenshot home-end
-expect_log "names: " "it has the names of what was on screen"
+if { cat "$OUT/service.log"; service_log; } | grep -q "names: .*reel_recycler\|names: .*feed_tab"; then ok "it has the names of what was on screen"; else bad "no names in the log"; fi
 
 note "the permission taken away"
 disable_service
@@ -355,6 +355,11 @@ for round in 1 2 3 4 5 6; do
   disable_service
   if (( round % 2 )); then adb install -r "$RELEASE_APK" | tail -1; enable_service; disable_service; adb install -r "$DEBUG_APK" | tail -1; fi
   enable_service
+  if service_log | grep -q "connection lost"; then
+    echo "  the connection was lost, what the system did:"
+    adb logcat -d -b main -b system | grep -iE "antiscrol|AccessibilityManager|AccessibilityService" | grep -v "looked in" | tail -60 | cut -c1-220 | sed 's/^/    /'
+    sleep 5
+  fi
   works
 done
 for round in 1 2 3; do
