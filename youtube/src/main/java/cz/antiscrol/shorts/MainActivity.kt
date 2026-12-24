@@ -17,11 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.antiscrol.shorts.guard.Diary
-import cz.antiscrol.shorts.guard.INSTAGRAM
+import cz.antiscrol.shorts.guard.Guarded
 import cz.antiscrol.shorts.guard.ShortsService
-import cz.antiscrol.shorts.guard.YOUTUBE
+import cz.antiscrol.shorts.core.Rules
 import cz.antiscrol.shorts.ui.MainScreen
-import cz.antiscrol.shorts.ui.ShortsTheme
+import cz.antiscrol.shorts.ui.AntiScrolTheme
 import cz.antiscrol.shorts.ui.Status
 import kotlinx.coroutines.delay
 
@@ -30,14 +30,14 @@ class MainActivity : ComponentActivity() {
 
     // Checked again on every return from the system settings.
     private var allowed by mutableStateOf(false)
-    private var installed by mutableStateOf(emptySet<String>())
-    private var settings by mutableStateOf(Settings())
+    private var installed by mutableStateOf(emptySet<Guarded>())
+    private var rules by mutableStateOf(Rules())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         prefs = Prefs(this)
-        settings = prefs.settings
+        rules = prefs.rules
         setContent {
             val running by ShortsService.running.collectAsStateWithLifecycle()
             // After a cold start the system needs a moment to connect the service again.
@@ -46,19 +46,18 @@ class MainActivity : ComponentActivity() {
                 delay(2_000)
                 waited = true
             }
-            ShortsTheme {
+            AntiScrolTheme {
                 MainScreen(
                     status = when {
-                        (running || allowed && !waited) -> if (settings.enabled) Status.ON else Status.PAUSED
+                        (running || allowed && !waited) -> if (rules.enabled) Status.ON else Status.PAUSED
                         allowed -> Status.STUCK
                         else -> Status.SETUP
                     },
-                    settings = settings,
+                    rules = rules,
                     installed = installed,
-                    onSettingsChanged = { settings = it; prefs.settings = it },
+                    onRulesChanged = { rules = it; prefs.rules = it },
                     onOpenAccessibility = ::openAccessibilitySettings,
                     onOpenAppInfo = ::openAppInfo,
-                    onOpenApp = { app -> packageManager.getLaunchIntentForPackage(app)?.let(::open) },
                     onSendDiary = ::sendDiary,
                 )
             }
@@ -69,7 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         allowed = isServiceAllowed(this)
         ShortsService.refreshRunning()
-        installed = listOf(INSTAGRAM, YOUTUBE).filter { packageManager.getLaunchIntentForPackage(it) != null }.toSet()
+        installed = Guarded.entries.filter { app -> app.packages.any { packageManager.getLaunchIntentForPackage(it) != null } }.toSet()
     }
 
     private fun openAccessibilitySettings() {
@@ -88,11 +87,11 @@ class MainActivity : ComponentActivity() {
 
     /** Hands the troubleshooting log over to an app the user picks. Nothing is sent by itself. */
     private fun sendDiary() {
-        fun version(app: String) = runCatching { packageManager.getPackageInfo(app, 0).versionName }.getOrNull() ?: "není"
+        fun version(name: String) = runCatching { packageManager.getPackageInfo(name, 0).versionName }.getOrNull()
         val text = buildString {
-            appendLine("AntiScrol Plus ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Instagram ${version(INSTAGRAM)}, YouTube ${version(YOUTUBE)}")
-            appendLine("$settings, running=${ShortsService.running.value}")
+            appendLine("AntiScrol ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
+            for (app in Guarded.entries) for (name in app.packages) version(name)?.let { appendLine("${app.title} $it") }
+            appendLine("$rules, running=${ShortsService.running.value}")
             appendLine()
             append(Diary.text())
         }

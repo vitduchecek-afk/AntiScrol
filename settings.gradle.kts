@@ -15,5 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AntiScrol"
 include(":app", ":core")
-// AntiScrol Plus: limits Reels and Shorts in the official Instagram and YouTube apps.
-include(":youtube", ":youtube-core", ":youtube-fake", ":instagram-fake")
+// The present AntiScrol: limits endless scrolling in the official apps. Named after its first version.
+include(":youtube", ":youtube-core", ":youtube-fake", ":instagram-fake", ":social-fake")

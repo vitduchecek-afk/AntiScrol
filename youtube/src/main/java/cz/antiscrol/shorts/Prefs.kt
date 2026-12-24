@@ -2,33 +2,48 @@ package cz.antiscrol.shorts
 
 import android.content.Context
 import android.content.SharedPreferences
-
-/** Everything the user can change: the main switch and the parts it covers. */
-data class Settings(
-    val enabled: Boolean = true,
-    val shorts: Boolean = true,
-    val reels: Boolean = true,
-    val feed: Boolean = true,
-    val explore: Boolean = true,
-)
+import cz.antiscrol.shorts.core.Feed
+import cz.antiscrol.shorts.core.Rules
 
 /** Stored only on the phone, shared by the screen and the service. */
 class Prefs(context: Context) {
     val store: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    var settings: Settings
-        get() = Settings(
-            enabled = store.getBoolean("enabled", true),
-            shorts = store.getBoolean("shorts", true),
-            reels = store.getBoolean("reels", true),
-            feed = store.getBoolean("feed", true),
-            explore = store.getBoolean("explore", true),
-        )
+    var rules: Rules
+        get() = Rules().run {
+            Rules(
+                enabled = flag("enabled", enabled),
+                reels = flag("reels", reels),
+                // Before version 1.0 these two were switches.
+                instagramFeed = feed("instagramFeed", if (flag("feed", true)) instagramFeed else Feed.FREE),
+                explore = feed("instagramExplore", if (flag("explore", true)) explore else Feed.FREE),
+                shorts = flag("shorts", shorts),
+                youtubeFeed = feed("youtubeFeed", youtubeFeed),
+                facebookReels = flag("facebookReels", facebookReels),
+                facebookFeed = feed("facebookFeed", facebookFeed),
+                xFeed = feed("xFeed", xFeed),
+                threadsFeed = feed("threadsFeed", threadsFeed),
+                redditFeed = feed("redditFeed", redditFeed),
+                spotlight = flag("spotlight", spotlight),
+                web = flag("web", web),
+            )
+        }
         set(value) = store.edit()
             .putBoolean("enabled", value.enabled)
-            .putBoolean("shorts", value.shorts)
             .putBoolean("reels", value.reels)
-            .putBoolean("feed", value.feed)
-            .putBoolean("explore", value.explore)
+            .putString("instagramFeed", value.instagramFeed.name)
+            .putString("instagramExplore", value.explore.name)
+            .putBoolean("shorts", value.shorts)
+            .putString("youtubeFeed", value.youtubeFeed.name)
+            .putBoolean("facebookReels", value.facebookReels)
+            .putString("facebookFeed", value.facebookFeed.name)
+            .putString("xFeed", value.xFeed.name)
+            .putString("threadsFeed", value.threadsFeed.name)
+            .putString("redditFeed", value.redditFeed.name)
+            .putBoolean("spotlight", value.spotlight)
+            .putBoolean("web", value.web)
             .apply()
+
+    private fun flag(key: String, default: Boolean) = store.getBoolean(key, default)
+    private fun feed(key: String, default: Feed) = Feed.entries.firstOrNull { it.name == store.getString(key, null) } ?: default
 }

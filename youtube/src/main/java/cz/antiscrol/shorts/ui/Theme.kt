@@ -6,90 +6,76 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import cz.antiscrol.shorts.R
 
-// The same calm palette as AntiScrol, so that the two apps read as a pair.
-private val Forest = Color(0xFF1F5E4E)
-private val Mint = Color(0xFF8ED8BF)
-private val Amber = Color(0xFFE39B2F)
-private val AmberDark = Color(0xFFF2B65A)
-
-private val LightColors = lightColorScheme(
-    primary = Forest,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6EEE5),
-    onPrimaryContainer = Color(0xFF0B3328),
-    secondary = Color(0xFF4F6560),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE3ECE8),
-    onSecondaryContainer = Color(0xFF1B2B27),
-    tertiary = Amber,
-    background = Color(0xFFFAFAF7),
-    onBackground = Color(0xFF161716),
-    surface = Color(0xFFFAFAF7),
-    onSurface = Color(0xFF161716),
-    surfaceVariant = Color(0xFFEFEEE9),
-    onSurfaceVariant = Color(0xFF63665F),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF4F3EE),
-    surfaceContainer = Color(0xFFEFEEE9),
-    surfaceContainerHigh = Color(0xFFE9E8E2),
-    outline = Color(0xFFBFC2BA),
-    outlineVariant = Color(0xFFE2E1DB),
-    inverseSurface = Color(0xFF1C1E1C),
-    inverseOnSurface = Color(0xFFF2F1EC),
-    error = Color(0xFFB3261E),
+/** Ink on a sunny page. Yellow means "guarded" everywhere, so it is used for nothing else. */
+@Immutable
+data class Palette(
+    val page: Color,
+    val ink: Color,
+    val quiet: Color,
+    /** Behind choices. */
+    val well: Color,
+    /** A choice that limits nothing. */
+    val plain: Color,
+    val sun: Color,
+    val onSun: Color,
+    /** The top of the screen while the guard runs, and while it does not. */
+    val on: Color,
+    val inkOn: Color,
+    val off: Color,
+    val inkOff: Color,
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Mint,
-    onPrimary = Color(0xFF00382A),
-    primaryContainer = Color(0xFF1D4A3E),
-    onPrimaryContainer = Color(0xFFC6F0E1),
-    secondary = Color(0xFFB4CBC4),
-    onSecondary = Color(0xFF1F3530),
-    secondaryContainer = Color(0xFF2A3633),
-    onSecondaryContainer = Color(0xFFD5E5E0),
-    tertiary = AmberDark,
-    background = Color(0xFF0E0F0E),
-    onBackground = Color(0xFFE8E8E4),
-    surface = Color(0xFF0E0F0E),
-    onSurface = Color(0xFFE8E8E4),
-    surfaceVariant = Color(0xFF242723),
-    onSurfaceVariant = Color(0xFFA7ABA3),
-    surfaceContainerLowest = Color(0xFF0A0B0A),
-    surfaceContainerLow = Color(0xFF171917),
-    surfaceContainer = Color(0xFF1C1E1C),
-    surfaceContainerHigh = Color(0xFF242723),
-    outline = Color(0xFF5B5F58),
-    outlineVariant = Color(0xFF2E312D),
-    inverseSurface = Color(0xFFE8E8E4),
-    inverseOnSurface = Color(0xFF1C1E1C),
-    error = Color(0xFFF2B8B5),
+private val Night = Color(0xFF1C2340)
+private val Sun = Color(0xFFFFC53D)
+
+private val Light = Palette(
+    page = Color(0xFFF1F4FA), ink = Night, quiet = Color(0xFF56607F), well = Color(0xFFE0E6F1), plain = Color.White,
+    sun = Sun, onSun = Night, on = Sun, inkOn = Night, off = Color(0xFFC7D0E4), inkOff = Night,
 )
 
-private val Base = Typography()
-
-private val AppTypography = Typography(
-    displaySmall = Base.displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em),
-    headlineMedium = Base.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, lineHeight = 36.sp),
-    headlineSmall = Base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em),
-    titleLarge = Base.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em),
-    titleMedium = Base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.01.em),
-    bodyLarge = Base.bodyLarge.copy(lineHeight = 24.sp),
-    bodyMedium = Base.bodyMedium.copy(lineHeight = 21.sp),
+private val Dark = Palette(
+    page = Color(0xFF12172B), ink = Color(0xFFE9EDF8), quiet = Color(0xFF9AA5C6), well = Color(0xFF1D2442), plain = Color(0xFF3A4570),
+    sun = Sun, onSun = Night, on = Color(0xFF1D2442), inkOn = Sun, off = Color(0xFF262D47), inkOff = Color(0xFFAEB8D6),
 )
+
+val LocalPalette = staticCompositionLocalOf { Light }
+
+/** Yrsa was drawn in Brno, so the háčky sit where they should. */
+val Yrsa = FontFamily(Font(R.font.yrsa_light, FontWeight.Light), Font(R.font.yrsa_regular, FontWeight.Normal))
+private val Familjen = FontFamily(Font(R.font.familjen_regular, FontWeight.Normal), Font(R.font.familjen_medium, FontWeight.Medium))
+
+object Type {
+    val name = TextStyle(fontFamily = Yrsa, fontSize = 24.sp, lineHeight = 28.sp)
+    val headline = TextStyle(fontFamily = Yrsa, fontWeight = FontWeight.Light, fontSize = 50.sp, lineHeight = 50.sp, letterSpacing = (-1).sp)
+    val line = TextStyle(fontFamily = Yrsa, fontSize = 27.sp, lineHeight = 31.sp)
+    val app = TextStyle(fontFamily = Yrsa, fontSize = 33.sp, lineHeight = 38.sp)
+    val text = TextStyle(fontFamily = Familjen, fontSize = 16.sp, lineHeight = 23.sp)
+    val small = TextStyle(fontFamily = Familjen, fontSize = 15.sp, lineHeight = 21.sp)
+    val chosen = TextStyle(fontFamily = Familjen, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp)
+}
 
 @Composable
-fun ShortsTheme(content: @Composable () -> Unit) {
+fun AntiScrolTheme(content: @Composable () -> Unit) {
+    val palette = if (isSystemInDarkTheme()) Dark else Light
+    val base = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
-        typography = AppTypography,
-        content = content,
-    )
+        colorScheme = base.copy(
+            primary = palette.ink, onPrimary = palette.page, background = palette.page, onBackground = palette.ink,
+            surface = palette.page, onSurface = palette.ink,
+        ),
+        typography = Typography(bodyLarge = Type.text, bodyMedium = Type.small, labelLarge = Type.chosen),
+    ) {
+        CompositionLocalProvider(LocalPalette provides palette, content = content)
+    }
 }

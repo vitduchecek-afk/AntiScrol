@@ -1,364 +1,351 @@
 package cz.antiscrol.shorts.ui
 
 import android.os.Build
-import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.antiscrol.shorts.BuildConfig
-import cz.antiscrol.shorts.R
-import cz.antiscrol.shorts.Settings
-import cz.antiscrol.shorts.guard.INSTAGRAM
-import cz.antiscrol.shorts.guard.YOUTUBE
+import cz.antiscrol.shorts.core.Feed
+import cz.antiscrol.shorts.core.Rules
+import cz.antiscrol.shorts.guard.Guarded
+import java.time.LocalDate
 
 enum class Status {
-    /** The permission has not been given yet. */
+    /** The accessibility permission is missing. */
     SETUP,
 
-    /** Allowed in the settings, but the system is not running the service. */
+    /** The permission is there, but the system does not run the service. */
     STUCK,
-    PAUSED,
     ON,
+    PAUSED,
 }
 
+/**
+ * The app puts a full stop after scrolling, and so does its screen: "Dost." while it guards,
+ * "Ještě…" while it does not. The same dots mark every single choice below.
+ */
 @Composable
 fun MainScreen(
     status: Status,
-    settings: Settings,
-    installed: Set<String>,
-    onSettingsChanged: (Settings) -> Unit,
+    rules: Rules,
+    installed: Set<Guarded>,
+    onRulesChanged: (Rules) -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    onOpenApp: (String) -> Unit,
     onSendDiary: () -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (status == Status.SETUP || status == Status.STUCK) {
-                    Setup(status == Status.STUCK, onOpenAccessibility, onOpenAppInfo)
-                } else {
-                    Home(settings, installed, onSettingsChanged, onOpenApp, onSendDiary)
-                }
-                Text(
-                    "AntiScrol Plus ${BuildConfig.VERSION_NAME}  ·  bez reklam, bez internetu",
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+    val colors = LocalPalette.current
+    Column(Modifier.fillMaxSize().background(colors.page).verticalScroll(rememberScrollState())) {
+        when (status) {
+            Status.SETUP, Status.STUCK -> Setup(status == Status.STUCK, onOpenAccessibility, onOpenAppInfo)
+            Status.ON, Status.PAUSED -> Home(rules, installed, onRulesChanged, onSendDiary)
         }
+        Text(
+            "AntiScrol ${BuildConfig.VERSION_NAME}. Bez reklam, bez účtu a bez internetu.",
+            style = Type.small,
+            color = colors.quiet,
+            modifier = Modifier.padding(horizontal = EDGE).padding(top = 36.dp, bottom = 28.dp).navigationBarsPadding(),
+        )
     }
 }
+
+private val EDGE = 24.dp
 
 // ---------------------------------------------------------------------- first run
 
 @Composable
 private fun Setup(stuck: Boolean, onOpenAccessibility: () -> Unit, onOpenAppInfo: () -> Unit) {
-    Column(Modifier.padding(horizontal = 6.dp)) {
-        Spacer(Modifier.height(12.dp))
-        LogoMark(64.dp)
-        Spacer(Modifier.height(28.dp))
+    val colors = LocalPalette.current
+    Column(Modifier.fillMaxWidth().background(colors.on).statusBarsPadding().padding(horizontal = EDGE).padding(top = 20.dp, bottom = 28.dp)) {
+        Text("AntiScrol", style = Type.name, color = colors.inkOn)
+        Spacer(Modifier.height(44.dp))
+        Text(if (stuck) "Hlídač usnul." else "Feed nemá konec. Udělej za ním tečku.", style = Type.headline, color = colors.inkOn)
+        Spacer(Modifier.height(16.dp))
         Text(
-            if (stuck) "Ochrana se zastavila." else "Instagram i YouTube.\nJen bez nekonečna.",
-            style = MaterialTheme.typography.headlineMedium,
+            if (stuck) "Povolení máš zapnuté, ale telefon AntiScrol zastavil. V Usnadnění přístupu ho vypni a zase zapni."
+            else "Instagram, YouTube i ostatní aplikace ti zůstanou. AntiScrol tě jen vrátí, když tě začnou vtahovat.",
+            style = Type.text,
+            color = colors.inkOn,
         )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            if (stuck) {
-                "Povolení máš zapnuté, ale telefon službu zastavil. Vypni AntiScrol Plus v Usnadnění přístupu a zase ho zapni."
-            } else {
-                "Obě aplikace používáš dál jako dosud. AntiScrol tě jen vrátí zpět, když otevřeš Reels nebo Shorts."
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(26.dp))
+        Button("Otevřít Usnadnění přístupu", colors.inkOn, if (colors.inkOn == colors.sun) colors.onSun else Color.White, onOpenAccessibility)
     }
 
-    Section {
-        Step(1, "Otevři Usnadnění přístupu", "Tlačítkem níže.")
-        Step(2, "Najdi AntiScrol Plus", "Bývá v části Stažené nebo Nainstalované aplikace.")
-        Step(3, "Zapni ho a potvrď", "Pak se vrať sem.")
-    }
+    Column(Modifier.padding(horizontal = EDGE)) {
+        Title("Jak ho zapnout")
+        Step(1, "V Usnadnění přístupu najdi AntiScrol. Bývá v části Stažené nebo Nainstalované aplikace.")
+        Step(2, "Zapni ho a potvrď.")
+        Step(3, "Vrať se sem.")
 
-    PrimaryButton("Otevřít Usnadnění přístupu", onOpenAccessibility)
-
-    if (Build.VERSION.SDK_INT >= 33 && !stuck) {
-        Section(R.drawable.ic_help, "Je volba šedá nebo píše „Omezené nastavení“?") {
-            Body(
-                "Android tak chrání aplikace stažené mimo Obchod Play. Nejdřív na AntiScrol Plus v Usnadnění přístupu " +
-                    "klepni, pak otevři Informace o aplikaci, vpravo nahoře ⋮ a Povolit omezená nastavení. Potom to zkus znovu.",
+        if (Build.VERSION.SDK_INT >= 33 && !stuck) {
+            Title("Když nejde zapnout")
+            Quiet(
+                "Android brzdí aplikace stažené mimo Obchod Play. Klepni na AntiScrol v Usnadnění přístupu, potom otevři " +
+                    "informace o aplikaci, vpravo nahoře ⋮ a Povolit omezená nastavení. Pak to zkus znovu.",
             )
-            Spacer(Modifier.height(14.dp))
-            OutlinedButton(onClick = onOpenAppInfo, shape = CircleShape) { Text("Informace o aplikaci") }
+            Link("Otevřít informace o aplikaci", onOpenAppInfo)
         }
-    }
 
-    Section(R.drawable.ic_shield, "K čemu to povolení je") {
-        Body(
-            "Aplikace díky němu pozná, která obrazovka Instagramu nebo YouTube je otevřená, a může za tebe stisknout Zpět. " +
-                "Texty ani zprávy nečte. U ostatních aplikací zjišťuje jen to, že jsi do nich přešel. Nemá přístup k internetu.",
+        Title("Co při tom vidí")
+        Quiet(
+            "Názvy a popisky tlačítek v hlídaných aplikacích, aby poznal, kde jsi. V prohlížeči adresu stránky. " +
+                "Příspěvky ani zprávy nečte, nic neukládá a k internetu nemá přístup.",
         )
     }
 }
 
 @Composable
-private fun Step(number: Int, title: String, text: String) {
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Badge {
-            Text("$number", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Body(text)
-        }
+private fun Step(number: Int, text: String) {
+    val colors = LocalPalette.current
+    Row(Modifier.padding(vertical = 5.dp)) {
+        Text("$number", style = Type.line, color = colors.ink, modifier = Modifier.width(30.dp).alignByBaseline())
+        Text(text, style = Type.text, color = colors.ink, modifier = Modifier.weight(1f).alignByBaseline())
     }
 }
 
 // ---------------------------------------------------------------------- running
 
 @Composable
-private fun Home(
-    settings: Settings,
-    installed: Set<String>,
-    onChange: (Settings) -> Unit,
-    onOpenApp: (String) -> Unit,
-    onSendDiary: () -> Unit,
-) {
-    Row(Modifier.padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        LogoMark(44.dp)
-        Spacer(Modifier.width(14.dp))
-        Text("AntiScrol Plus", style = MaterialTheme.typography.titleLarge)
-    }
+private fun Home(rules: Rules, installed: Set<Guarded>, onChange: (Rules) -> Unit, onSendDiary: () -> Unit) {
+    val on = rules.enabled
+    Hero(on) { onChange(rules.copy(enabled = it)) }
 
-    StatusCard(settings.enabled) { onChange(settings.copy(enabled = it)) }
-
-    AppCard(R.drawable.ic_photo, "Instagram", INSTAGRAM in installed, { onOpenApp(INSTAGRAM) }) {
-        Toggle("Bez Reels", "Vrátí tě zpět. Reel ze zprávy nebo z odkazu se přehraje, ale jen ten jeden.", settings.reels, settings.enabled) {
-            onChange(settings.copy(reels = it))
-        }
-        Toggle("Krátký feed", "Po pár příspěvcích tě vrátí nahoru ke stories.", settings.feed, settings.enabled) {
-            onChange(settings.copy(feed = it))
-        }
-        Toggle("Krátké Objevovat", "Po chvíli scrollování tě vrátí nahoru. Hledat můžeš dál.", settings.explore, settings.enabled) {
-            onChange(settings.copy(explore = it))
-        }
-    }
-
-    AppCard(R.drawable.ic_play, "YouTube", YOUTUBE in installed, { onOpenApp(YOUTUBE) }) {
-        Toggle("Bez Shorts", "Vrátí tě zpět. Short z odkazu se přehraje, ale jen ten jeden.", settings.shorts, settings.enabled) {
-            onChange(settings.copy(shorts = it))
-        }
-    }
-
-    Section(R.drawable.ic_help, "Něco nesedí?") {
-        Body(
-            "Udělej v Instagramu nebo YouTube to, co nefunguje, vrať se sem a pošli záznam. Jsou v něm jen názvy prvků " +
-                "na obrazovce, žádné texty, jména ani zprávy.",
+    Column(Modifier.padding(horizontal = EDGE).alpha(if (on) 1f else 0.45f)) {
+        Spacer(Modifier.height(26.dp))
+        Quiet(
+            "Kousek jsou asi dvě obrazovky, pak se stránka vrátí nahoru. Vůbec znamená, že se nepohne. " +
+                "Video z odkazu se přehraje vždycky, ale jen to jedno.",
         )
-        Spacer(Modifier.height(14.dp))
-        OutlinedButton(onClick = onSendDiary, shape = CircleShape) { Text("Poslat záznam") }
-    }
-}
 
-@Composable
-private fun AppCard(
-    @DrawableRes icon: Int,
-    name: String,
-    installed: Boolean,
-    onOpen: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Section {
-        Row(Modifier.padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon)
-            Spacer(Modifier.width(14.dp))
-            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (installed) TextButton(onClick = onOpen) { Text("Otevřít") }
+        if (Guarded.INSTAGRAM in installed) {
+            Title(Guarded.INSTAGRAM.title)
+            Videos("Reels", rules.reels, on) { onChange(rules.copy(reels = it)) }
+            Posts("Příspěvky pod stories", rules.instagramFeed, on) { onChange(rules.copy(instagramFeed = it)) }
+            Posts("Objevovat", rules.explore, on) { onChange(rules.copy(explore = it)) }
         }
-        if (installed) content() else Body("V telefonu není. Až aplikaci nainstaluješ, ochrana v ní začne fungovat sama.")
-        Spacer(Modifier.height(6.dp))
-    }
-}
-
-@Composable
-private fun Toggle(title: String, text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .alpha(if (enabled) 1f else 0.5f)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(2.dp))
-            Body(text)
+        if (Guarded.YOUTUBE in installed) {
+            Title(Guarded.YOUTUBE.title)
+            Videos("Shorts", rules.shorts, on) { onChange(rules.copy(shorts = it)) }
+            Posts("Domovská stránka", rules.youtubeFeed, on) { onChange(rules.copy(youtubeFeed = it)) }
         }
-        Spacer(Modifier.width(16.dp))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        if (Guarded.FACEBOOK in installed) {
+            Title(Guarded.FACEBOOK.title)
+            Videos("Reels", rules.facebookReels, on) { onChange(rules.copy(facebookReels = it)) }
+            Posts("Příspěvky", rules.facebookFeed, on) { onChange(rules.copy(facebookFeed = it)) }
+        }
+        if (Guarded.X in installed) {
+            Title(Guarded.X.title)
+            Posts("Příspěvky", rules.xFeed, on) { onChange(rules.copy(xFeed = it)) }
+        }
+        if (Guarded.THREADS in installed) {
+            Title(Guarded.THREADS.title)
+            Posts("Příspěvky", rules.threadsFeed, on) { onChange(rules.copy(threadsFeed = it)) }
+        }
+        if (Guarded.REDDIT in installed) {
+            Title(Guarded.REDDIT.title)
+            Posts("Příspěvky", rules.redditFeed, on) { onChange(rules.copy(redditFeed = it)) }
+        }
+        if (Guarded.SNAPCHAT in installed) {
+            Title(Guarded.SNAPCHAT.title)
+            Videos("Spotlight", rules.spotlight, on) { onChange(rules.copy(spotlight = it)) }
+        }
+
+        Title("Prohlížeč")
+        Choice(
+            "Tytéž weby a k nim TikTok", listOf(Option(3, "Nehlídat", false), Option(1, "Hlídat stejně", true)), rules.web, on,
+        ) { onChange(rules.copy(web = it)) }
+    }
+
+    Column(Modifier.padding(horizontal = EDGE)) {
+        val missing = Guarded.entries - installed
+        if (missing.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Quiet("Až si nainstaluješ ${missing.joinToString(" nebo ") { it.title }}, objeví se tu taky.")
+        }
+        Title("Proklouzlo něco?")
+        Quiet(
+            "Zopakuj to a pošli záznam. Jsou v něm názvy a pohyby prvků na obrazovce, žádné příspěvky, zprávy ani adresy.",
+        )
+        Link("Poslat záznam", onSendDiary)
     }
 }
 
+/** The whole top is the main switch. */
 @Composable
-private fun StatusCard(on: Boolean, onEnabledChanged: (Boolean) -> Unit) {
-    val background = if (on) Color(0xFF15302A) else MaterialTheme.colorScheme.surfaceContainerHigh
-    val title = if (on) Color.White else MaterialTheme.colorScheme.onSurface
-    val text = if (on) Color(0xFFB7CFC6) else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = Modifier
+private fun Hero(on: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalPalette.current
+    val background by animateColorAsState(if (on) colors.on else colors.off, tween(350), label = "background")
+    val ink by animateColorAsState(if (on) colors.inkOn else colors.inkOff, tween(350), label = "ink")
+    val spread by animateFloatAsState(if (on) 0f else 1f, tween(450), label = "dots")
+    val line = remember { LINES[LocalDate.now().dayOfYear % LINES.size] }
+    Column(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
             .background(background)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onEnabledChanged)
-            .animateContentSize()
-            .padding(horizontal = 24.dp, vertical = 26.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .semantics { stateDescription = if (on) "Zapnuto" else "Vypnuto" }
+            .statusBarsPadding()
+            .padding(horizontal = EDGE)
+            .padding(top = 20.dp, bottom = 26.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(if (on) "Ochrana běží" else "Ochrana je vypnutá", style = MaterialTheme.typography.headlineSmall, color = title)
-            Spacer(Modifier.height(4.dp))
+        Text("AntiScrol", style = Type.name, color = ink)
+        BigWord(if (on) "Dost" else "Ještě", spread, ink)
+        Text(if (on) line else "Jen jedno. A pak ještě jedno.", style = Type.line, color = ink)
+        Spacer(Modifier.height(4.dp))
+        Text(if (on) "Hlídám. Klepnutím mě vypneš." else "Nehlídám. Klepnutím to utneš.", style = Type.small, color = ink)
+    }
+}
+
+@Composable
+private fun BigWord(word: String, spread: Float, ink: Color) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 6.dp).clearAndSetSemantics { contentDescription = word }) {
+        // It has to fit the width whatever the font size in the system settings is.
+        val size: Dp = (maxWidth * 0.405f).coerceAtMost(200.dp)
+        val fontSize = with(LocalDensity.current) { size.toSp() }
+        Row {
             Text(
-                if (on) "Reels a Shorts tě vrátí zpět." else "Instagram i YouTube teď fungují bez omezení.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = text,
+                word,
+                style = TextStyle(fontFamily = Yrsa, fontWeight = FontWeight.Light, fontSize = fontSize, lineHeight = fontSize * 0.95f, letterSpacing = fontSize * -0.034f),
+                color = ink,
+                softWrap = false,
+                modifier = Modifier.offset(x = -size * 0.035f).alignByBaseline(),
             )
-        }
-        Spacer(Modifier.width(16.dp))
-        Switch(
-            checked = on,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Color(0xFF8ED8BF),
-                checkedThumbColor = Color(0xFF0B3328),
-            ),
-        )
-    }
-}
-
-// ---------------------------------------------------------------------- shared pieces
-
-@Composable
-private fun Section(@DrawableRes icon: Int? = null, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = if (title == null) 12.dp else 20.dp)) {
-            if (icon != null && title != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(icon)
-                    Spacer(Modifier.width(14.dp))
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(Modifier.height(12.dp))
+            val dot = size * 0.16f
+            val gap = size * 0.075f
+            Canvas(Modifier.size(width = dot * 3 + gap * 2, height = dot).alignBy { it.measuredHeight }) {
+                val step = (dot + gap).toPx() * spread
+                for (i in 0..2) drawCircle(ink, dot.toPx() / 2, Offset(dot.toPx() / 2 + step * i, dot.toPx() / 2))
             }
-            content()
         }
     }
 }
 
+private val LINES = listOf(
+    "Palec má volno.",
+    "Nic ti neuteče.",
+    "Zbytek internetu počká.",
+    "Algoritmus si dá pauzu.",
+    "Dneska dojdeš až na konec.",
+)
+
+// ---------------------------------------------------------------------- choices
+
+private class Option<T>(val dots: Int, val word: String, val value: T)
+
 @Composable
-private fun PrimaryButton(text: String, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = CircleShape) {
-        Text(text, style = MaterialTheme.typography.titleMedium)
+private fun Videos(title: String, closed: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) =
+    Choice(title, listOf(Option(3, "Pouštět", false), Option(1, "Zavírat", true)), closed, enabled, onChange)
+
+@Composable
+private fun Posts(title: String, feed: Feed, enabled: Boolean, onChange: (Feed) -> Unit) = Choice(
+    title,
+    listOf(Option(3, "Volně", Feed.FREE), Option(2, "Kousek", Feed.SHORT), Option(1, "Vůbec", Feed.LOCKED)),
+    feed, enabled, onChange,
+)
+
+/** Three dots go on, one is a full stop. Only what is limited lights up. */
+@Composable
+private fun <T> Choice(title: String, options: List<Option<T>>, chosen: T, enabled: Boolean, onChange: (T) -> Unit) {
+    val colors = LocalPalette.current
+    Column(Modifier.padding(top = 10.dp, bottom = 12.dp)) {
+        Text(title, style = Type.text, color = colors.ink)
+        Spacer(Modifier.height(7.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(SHAPE).background(colors.well).selectableGroup()
+                .semantics { contentDescription = title },
+        ) {
+            for (option in options) {
+                val on = option.value == chosen
+                val ink = if (on && option.dots < 3) colors.onSun else if (on) colors.ink else colors.quiet
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(SHAPE)
+                        .background(if (!on) Color.Transparent else if (option.dots == 3) colors.plain else colors.sun)
+                        .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { onChange(option.value) }
+                        .heightIn(min = 50.dp)
+                        .padding(horizontal = 13.dp, vertical = 9.dp),
+                ) {
+                    Row(Modifier.height(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(option.dots) { Canvas(Modifier.size(5.dp)) { drawCircle(ink) } }
+                    }
+                    Text(option.word, style = if (on) Type.chosen else Type.small.copy(lineHeight = Type.chosen.lineHeight), color = ink)
+                }
+            }
+        }
     }
 }
 
+private val SHAPE = RoundedCornerShape(10.dp)
+
+// ---------------------------------------------------------------------- text
+
 @Composable
-private fun Body(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ColumnScope.Title(text: String) {
+    Spacer(Modifier.height(30.dp))
+    Text(text, style = Type.app, color = LocalPalette.current.ink)
 }
 
 @Composable
-private fun IconBadge(@DrawableRes icon: Int) = Badge {
-    Icon(
-        painterResource(icon),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = Modifier.size(20.dp),
-    )
-}
+private fun Quiet(text: String) = Text(text, style = Type.text, color = LocalPalette.current.quiet)
 
 @Composable
-private fun Badge(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
+private fun Link(text: String, onClick: () -> Unit) = Text(
+    text,
+    style = Type.text.copy(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline),
+    color = LocalPalette.current.ink,
+    modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 13.dp),
+)
 
 @Composable
-private fun LogoMark(size: Dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.3f))
-            .background(Color(0xFF15302A)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
-            contentDescription = null,
-            modifier = Modifier.requiredSize(size * 1.5f),
-        )
-    }
-}
+private fun Button(text: String, background: Color, ink: Color, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(SHAPE).background(background).clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp)
+        .padding(horizontal = 18.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) { Text(text, style = Type.text.copy(fontWeight = FontWeight.Medium), color = ink) }

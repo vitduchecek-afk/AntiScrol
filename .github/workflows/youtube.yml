@@ -1,4 +1,4 @@
-name: AntiScrol Plus build
+name: AntiScrol for official apps
 
 on:
   push:
@@ -10,6 +10,7 @@ on:
       - 'youtube-core/**'
       - 'youtube-fake/**'
       - 'instagram-fake/**'
+      - 'social-fake/**'
       - 'tools/youtube-*'
       - 'gradle/**'
       - '*.gradle.kts'
@@ -44,24 +45,26 @@ jobs:
       - name: Unit tests and APKs
         run: |
           ./gradlew --no-daemon --parallel :youtube-core:test \
-            :youtube:assembleRelease :youtube:assembleDebug :youtube-fake:assembleDebug :instagram-fake:assembleDebug
+            :youtube:assembleRelease :youtube:assembleDebug :youtube-fake:assembleDebug :instagram-fake:assembleDebug :social-fake:assembleDebug
           mkdir apk
-          cp youtube/build/outputs/apk/release/youtube-release.apk apk/AntiScrolPlus.apk
+          cp youtube/build/outputs/apk/release/youtube-release.apk apk/AntiScrol.apk
           cp youtube/build/outputs/apk/debug/youtube-debug.apk apk/debug.apk
           cp youtube-fake/build/outputs/apk/debug/youtube-fake-debug.apk apk/fake-youtube.apk
           cp instagram-fake/build/outputs/apk/debug/instagram-fake-debug.apk apk/fake-instagram.apk
+          cp social-fake/build/outputs/apk/facebook/debug/social-fake-facebook-debug.apk apk/fake-facebook.apk
+          cp social-fake/build/outputs/apk/x/debug/social-fake-x-debug.apk apk/fake-x.apk
           ls -l apk
 
       - name: The app must not be able to reach the internet
         run: |
           AAPT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
-          "$AAPT" dump permissions apk/AntiScrolPlus.apk
-          ! "$AAPT" dump permissions apk/AntiScrolPlus.apk | grep -q INTERNET
+          "$AAPT" dump permissions apk/AntiScrol.apk
+          ! "$AAPT" dump permissions apk/AntiScrol.apk | grep -q INTERNET
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AntiScrolPlus-apk
-          path: apk/AntiScrolPlus.apk
+          name: AntiScrol-official-apps-apk
+          path: apk/AntiScrol.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [youtube, instagram, switches, restart-a, restart-b, restart-c]
+        part: [youtube, instagram, social, switches, restart-a, restart-b, restart-c]
     steps:
       - uses: actions/checkout@v4
 
@@ -115,10 +118,11 @@ jobs:
         if: always()
         run: pip install -q pillow && python3 tools/contact-sheet.py smoke-out
 
-  # A version from youtube/version.txt that has not been released yet goes out once the tests pass.
+  # A version from youtube/version.txt that has not been released yet goes out once the tests pass
+  # and the commit says so: its message starts with "Release".
   release:
-    needs: smoke
-    if: github.event_name == 'push'
+    needs: [smoke, browser]
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -127,24 +131,63 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: AntiScrolPlus-apk
+          name: AntiScrol-official-apps-apk
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="plus-v$(tr -d '[:space:]' < youtube/version.txt)"
+          TAG="v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<'NOTES'
-          Prototyp: Instagram i YouTube v jedné aplikaci. Používáš oficiální aplikace a AntiScrol tě jen vrátí zpět z Reels a Shorts.
+          Udělá za scrollováním tečku. Instagram, YouTube, Facebook a další používáš dál v jejich oficiálních aplikacích a AntiScrol tě jen vrátí, když se začneš propadat.
 
-          Stáhni `AntiScrolPlus.apk`. Nainstaluje se jako aktualizace AntiScrol Shorts 0.1.0, povolení zůstane.
-          Návrat: odinstaluj ji a nainstaluj AntiScrol Shorts 0.1.0, původní AntiScrol pro Instagram funguje dál.
-          V aktuálním Instagramu zatím nebyla vyzkoušená.
+          - Příspěvky na Instagramu, Facebooku, X, Threads, Redditu i YouTube: volně, jen kousek, nebo vůbec.
+          - Reels, Shorts a Spotlight se hned zavřou. Video z odkazu se přehraje, ale jen to jedno.
+          - Totéž platí v prohlížeči, kde se navíc hlídá TikTok.
+          - Nový vzhled.
+
+          Stáhni `AntiScrol.apk`. Nainstaluje se jako aktualizace AntiScrol Plus i AntiScrol Shorts a povolení zůstane.
+          Starší AntiScrol s vlastním oknem Instagramu (0.3.0) je samostatná aplikace, můžeš ji odinstalovat.
+
+          Neoficiální aplikace, s uvedenými službami není nijak spojená.
           NOTES
-          # Never "latest": the download link of the Instagram app points there.
-          gh release create "$TAG" AntiScrolPlus.apk --target "$GITHUB_SHA" --latest=false --prerelease \
-            --title "AntiScrol Plus ${TAG#plus-v} (prototyp)" --notes-file notes.md
+          # "Latest" on purpose: the download link on the web points there.
+          gh release create "$TAG" AntiScrol.apk --target "$GITHUB_SHA" --latest --title "AntiScrol ${TAG#v}" --notes-file notes.md
+
+  # Real Chrome on made-up sites: every address leads to tools/youtube-browser-pages.py.
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-apks
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis_playstore
+          profile: pixel_6
+          cores: 3
+          ram-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/youtube-browser-test.sh apk/debug.apk
+
+      - name: Print the screenshots as one small picture (base64)
+        if: always()
+        run: pip install -q pillow && python3 tools/contact-sheet.py smoke-out
 
   # What the real YouTube does on an emulator with Google apps. Only a look around: the version
   # in the image is old and may insist on an update, so the result decides nothing.

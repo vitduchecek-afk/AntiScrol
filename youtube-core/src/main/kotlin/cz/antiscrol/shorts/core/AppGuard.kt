@@ -1,17 +1,29 @@
 package cz.antiscrol.shorts.core
 
-/** The guarded app's window. Elements are asked for by name; their texts are never read. */
+/** The guarded app's window: names and labels of its controls, never the texts of posts or messages. */
 interface Ui {
     val window: Box
 
     /** Visible elements with the resource name [id] (without the package). */
     fun find(id: String): List<Element>
 
+    /** Visible elements that a screen reader would call exactly [label]. */
+    fun labelled(label: String): List<Element> = emptyList()
+
+    /** The app's bar of tabs from left to right, empty when it is not on screen. */
+    val tabs: List<Element> get() = emptyList()
+
+    /** An arrow in the top bar: this is a page opened from another one. */
+    val hasBackArrow: Boolean get() = false
+
+    /** The address in a browser, null when it is hidden or being typed. */
+    val address: String? get() = null
+
     fun has(id: String) = find(id).isNotEmpty()
     fun fullScreen(id: String) = find(id).any { it.box.fills(window) }
 }
 
-data class Element(val box: Box, val selected: Boolean = false, val focused: Boolean = false)
+data class Element(val box: Box, val selected: Boolean = false, val focused: Boolean = false, val label: String = "")
 
 /**
  * A list or a pager has moved. [id] and [parentId] are resource names of the view and of its parent.
@@ -25,18 +37,25 @@ data class Scroll(
     val dy: Int?,
     val from: Int,
     val to: Int,
+    /** The distance from the top, which only web pages tell. */
+    val y: Int? = null,
 ) {
     fun isOf(ids: List<String>) = id in ids || parentId in ids
 }
 
-/** What to press: a button of the app named [tab], or Back when null. */
+/** What to do: press the button of the app named [tab], or Back when null. */
 data class Move(
     val tab: String? = null,
     /** Press it and be done. Otherwise it is repeated until [AppGuard.stillThere] says no. */
     val once: Boolean = false,
+    /** Return the list that was scrolled to its top; [tab] is only for a list that cannot do that. */
+    val up: Boolean = false,
 ) {
     companion object {
         val BACK = Move()
+
+        /** Stands for a tab without a name: the first one in the bar. */
+        const val FIRST_TAB = "#first"
     }
 }
 
@@ -50,6 +69,9 @@ interface AppGuard {
     fun look(ui: Ui, now: Long): Move?
 
     fun onScroll(scroll: Scroll, ui: Ui, now: Long): Move?
+
+    /** The list has returned to its top. */
+    fun atTop() = Unit
 
     /** Is the thing [look] or [onScroll] wanted to leave still on screen? */
     fun stillThere(ui: Ui): Boolean

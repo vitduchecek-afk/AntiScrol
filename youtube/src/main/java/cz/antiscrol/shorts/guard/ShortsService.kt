@@ -9,21 +9,22 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import cz.antiscrol.shorts.BuildConfig
 import cz.antiscrol.shorts.Prefs
 import cz.antiscrol.shorts.core.App
 import cz.antiscrol.shorts.core.AppGuard
-import cz.antiscrol.shorts.core.InstagramGuard
 import cz.antiscrol.shorts.core.Move
-import cz.antiscrol.shorts.core.YouTubeGuard
+import cz.antiscrol.shorts.core.Scroll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Watches the official Instagram and YouTube apps and takes the user back from endless videos.
- * It draws nothing: it only presses Back or a button of the app.
+ * Watches the apps in [Guarded] and the same sites in browsers, and takes the user back from
+ * endless videos and feeds. It draws nothing: it only presses Back or a button of the app and
+ * scrolls lists back to the top.
  *
  * From other apps it takes only the package name, to recognise a video opened by a link.
  * The decisions are made by [AppGuard]s; this class connects them to Android.
@@ -59,9 +60,15 @@ class ShortsService : AccessibilityService() {
     private var nextStepAt = 0L
     private val leaveStep = Runnable { continueLeaving() }
 
+    // Returning a list to its top
+    private var pulled: AccessibilityNodeInfo? = null
+    private var pulls = 0
+    private val pullStep = Runnable { continuePulling() }
+
     // Troubleshooting log
     private var described = ""
     private val dumped = HashSet<String>()
+    private val scrollsSeen = HashSet<String>()
 
     // Kept in a field: SharedPreferences holds its listeners weakly.
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
@@ -104,17 +111,13 @@ class ShortsService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun applyPrefs() {
-        val settings = prefs.settings
-        val instagram = InstagramGuard.Rules(settings.reels, settings.feed, settings.explore)
-        guards = buildMap {
-            if (settings.enabled && settings.shorts) put(YOUTUBE, YouTubeGuard())
-            if (settings.enabled && instagram.any) put(INSTAGRAM, InstagramGuard(instagram))
-        }
+        val rules = prefs.rules
+        guards = Guarded.guards(rules)
         current = null
         stopLeaving()
         rootInActiveWindow?.packageName?.toString()?.let(::onFront)
         listen()
-        log("enabled=${settings.enabled} $settings")
+        log("$rules")
     }
 
     /** Outside the guarded apps only changes of the app in front are of interest; the rest would cost battery. */
@@ -173,15 +176,19 @@ class ShortsService : AccessibilityService() {
     }
 
     private fun onScroll(guard: AppGuard, event: AccessibilityEvent) {
-        val scroll = LiveUi.scroll(event)
-        val ui = current?.let { LiveUi.of(it, windows) }
-        if (scroll != null && ui != null && leaving == null) {
+        val app = current ?: return
+        val ui = LiveUi.of(app, windows)
+        if (ui != null && leaving == null && pulled == null) {
+            val source = event.source
+            val scroll = LiveUi.scroll(event, source, ui.window, inBrowser = app in Guarded.BROWSERS)
             val move = guard.onScroll(scroll, ui, now())
             debug("scroll $scroll -> $move")
-            if (move != null) go(move, "scrolled ${scroll.id ?: scroll.parentId}")
+            noteScroll(app, scroll)
+            if (move?.up == true) pull(source ?: ui.mainList(), move, ui)
+            else if (move != null) go(move, "scrolled ${scroll.id ?: scroll.parentId}")
+            // The player reports a scroll without any movement when it opens.
+            if (scroll.dy != 0) lastListScroll = now()
         }
-        // The player reports a scroll without any movement when it opens.
-        if (scroll?.dy != 0) lastListScroll = now()
         lookSoon()
     }
 
@@ -220,6 +227,12 @@ class ShortsService : AccessibilityService() {
         if (move != null) go(move, "opened")
     }
 
+    /** Once for every list: how the app describes its scrolling. */
+    private fun noteScroll(app: String, scroll: Scroll) {
+        if (scroll.dy == 0 && scroll.y == null) return
+        if (scrollsSeen.size < MAX_DUMPS && scrollsSeen.add("$app ${scroll.id}")) log("first $scroll")
+    }
+
     private fun note(app: String, guard: AppGuard) {
         val description = guard.describe()
         if (description == described) return
@@ -227,7 +240,8 @@ class ShortsService : AccessibilityService() {
         log(description)
         // Once for every kind of screen, after it has settled: what its elements are called.
         val kind = app + description.substringBefore(" from")
-        if (dumped.size >= MAX_DUMPS || !dumped.add(kind)) return
+        // Names in a browser belong to the page being read, not to the browser.
+        if (app in Guarded.BROWSERS || dumped.size >= MAX_DUMPS || !dumped.add(kind)) return
         main.postDelayed({
             if (current == app && described == description) {
                 LiveUi.of(app, windows)?.let { log("names: ${it.names().joinToString(" ")}") }
@@ -278,8 +292,37 @@ class ShortsService : AccessibilityService() {
         main.postDelayed(leaveStep, STEP_CHECK_MS)
     }
 
+    // ------------------------------------------------------------------ back to the top
+
+    private fun pull(list: AccessibilityNodeInfo?, move: Move, ui: LiveUi) {
+        // One page at a time, the way a screen reader does it. Nothing is reloaded.
+        if (list?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) == true) {
+            log("back to the top")
+            pulled = list
+            pulls = 1
+            main.postDelayed(pullStep, PULL_EVERY_MS)
+            return
+        }
+        log("the list does not go up, pressing ${move.tab}")
+        if (move.tab != null) press(move.copy(once = true), ui)
+        current?.let(guards::get)?.atTop()
+    }
+
+    private fun continuePulling() {
+        val list = pulled ?: return
+        if (pulls++ < MAX_PULLS && list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+            main.postDelayed(pullStep, PULL_EVERY_MS)
+            return
+        }
+        log("at the top after $pulls×")
+        pulled = null
+        current?.let(guards::get)?.atTop()
+        lookSoon()
+    }
+
     private fun press(move: Move, ui: LiveUi?) {
         val tab = move.tab
+        if (tab == Move.FIRST_TAB && ui?.pressFirstTab() == true) return
         if (tab != null && ui?.press(tab) == true) return
         // Without the button there is nothing to scroll up with, and Back would do something else.
         if (tab != null && move.once) return log("no $tab to press")
@@ -289,6 +332,8 @@ class ShortsService : AccessibilityService() {
     private fun stopLeaving() {
         leaving = null
         main.removeCallbacks(leaveStep)
+        pulled = null
+        main.removeCallbacks(pullStep)
     }
 
     // ------------------------------------------------------------------ helpers
@@ -333,7 +378,9 @@ class ShortsService : AccessibilityService() {
         private const val MAX_STEPS = 3
         private const val STEP_EVERY_MS = 700L
         private const val STEP_CHECK_MS = 100L
-        private const val MAX_DUMPS = 10
+        private const val PULL_EVERY_MS = 250L
+        private const val MAX_PULLS = 16
+        private const val MAX_DUMPS = 25
         private const val DUMP_AFTER_MS = 700L
     }
 }

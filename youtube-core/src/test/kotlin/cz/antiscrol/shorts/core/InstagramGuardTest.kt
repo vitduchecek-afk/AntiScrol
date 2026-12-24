@@ -256,7 +256,7 @@ class InstagramGuardTest {
         see(feed)
         assertNull(scroll(feed, 2_000))
         assertNull(scroll(feed, 2_000))
-        assertEquals(Move(tab = "feed_tab", once = true), scroll(feed, 1_500))
+        assertEquals(Move(tab = "feed_tab", up = true), scroll(feed, 1_500))
         assertNull("the way up", scroll(feed, -3_000))
         assertNull(scroll(feed, 1_000))
     }
@@ -282,7 +282,7 @@ class InstagramGuardTest {
     fun `old Androids tell only the items`() {
         start()
         assertNull(scroll(feed, null, from = 1))
-        assertEquals(Move(tab = "feed_tab", once = true), scroll(feed, null, from = 5))
+        assertEquals(Move(tab = "feed_tab", up = true), scroll(feed, null, from = 5))
     }
 
     @Test
@@ -303,7 +303,7 @@ class InstagramGuardTest {
     fun `Explore goes back to the top, searching does not`() {
         start()
         scroll(explore, 3_000)
-        assertEquals(Move(tab = "search_tab", once = true), scroll(explore, 3_000))
+        assertEquals(Move(tab = "search_tab", up = true), scroll(explore, 3_000))
         val searching = explore + ("action_bar_search_edit_text" to small().copy(focused = true))
         repeat(5) { assertNull(scroll(searching, 3_000)) }
         repeat(5) { assertNull(scroll(explore + ("action_bar_button_back" to small()), 3_000)) }
@@ -323,7 +323,7 @@ class InstagramGuardTest {
 
     @Test
     fun `every part can be switched off`() {
-        guard = InstagramGuard(InstagramGuard.Rules(reels = false, feed = false, explore = false))
+        guard = InstagramGuard(reels = false, feed = Feed.FREE, explore = Feed.FREE)
         start()
         assertNull(see(reels))
         see(feed)

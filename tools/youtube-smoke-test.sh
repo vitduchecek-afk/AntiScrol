@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
 #
-# Emulator test of AntiScrol Plus, run by CI:
-#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|switches|restart*>
+# Emulator test of AntiScrol, run by CI:
+#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|restart*>
 #
-# The stand-in apps have the package names and view ids of YouTube and Instagram, so the real
+# The stand-in apps have the package names and view ids of the real ones, so the real
 # service runs against them unchanged. What they cannot show is a change inside the real apps.
 #
 # No uiautomator here: it switches accessibility services off while it runs. The stand-ins
 # report their screens to logcat instead.
 set -u
 
-RELEASE_APK=$1/AntiScrolPlus.apk
+RELEASE_APK=$1/AntiScrol.apk
 DEBUG_APK=$1/debug.apk
-FAKES=("$1/fake-youtube.apk" "$1/fake-instagram.apk")
+FAKES=("$1/fake-youtube.apk" "$1/fake-instagram.apk" "$1/fake-facebook.apk" "$1/fake-x.apk")
 PART=$2   # the parts are independent, CI runs them side by side
 PKG=cz.antiscrol.shorts
 SERVICE=$PKG/$PKG.guard.ShortsService
 YT=com.google.android.youtube
 IG=com.instagram.android
+FB=com.facebook.katana
+X=com.twitter.android
 APP=$YT   # the app the helpers below work with
 OUT=smoke-out
 mkdir -p "$OUT"
@@ -30,7 +32,7 @@ note() { echo; echo "### $*"; }
 screenshot() { shot=$((shot + 1)); adb exec-out screencap -p > "$OUT/$(printf '%02d' "$shot")-$1.png" 2>/dev/null || true; }
 
 service_log() { adb logcat -d -s AntiScrolShorts:D | grep -v '^-----' || true; }
-fake_log()    { adb logcat -d -s FakeYouTube:I FakeInstagram:I | grep -v '^-----' || true; }
+fake_log()    { adb logcat -d -s FakeYouTube:I FakeInstagram:I FakeSocial:I | grep -v '^-----' || true; }
 fake_screen() { fake_log | grep -o 'screen=.*' | tail -1 | tr -d '\r'; }
 clear_log()   { service_log >> "$OUT/service.log"; adb logcat -c; }
 
@@ -42,6 +44,16 @@ expect_seen()     { if fake_log | grep -qF "$1"; then ok "$2"; else bad "$2: no 
 expect_not_seen() { if fake_log | grep -qF "$1"; then bad "$2: '$1' happened"; else ok "$2"; fi; }
 
 expect_log()      { if service_log | grep -qF "$1"; then ok "$2"; else bad "$2: no '$1' in the log"; fi; }
+
+expect_no_log()   { if service_log | grep -qF "$1"; then bad "$2: '$1' in the log"; else ok "$2"; fi; }
+expect_at_top()   { # expect_at_top <list>
+  local now; now=$(fake_log | grep "list=$1 " | tail -1 | tr -d '\r')
+  if [[ $now == *"=0" ]]; then ok "$1 is at the top"; else bad "$1 is not at the top: '$now'"; fi
+}
+until_pulled() { # scrolls until the guard has had enough
+  local _; for _ in 1 2 3 4 5 6 7 8; do service_log | grep -q "back to the top" && break; swipe 80 30 200; sleep 0.7; done
+  expect_log "back to the top" "after a while it goes back up"
+}
 
 in_front() { adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | head -1; }
 expect_in_front() { if in_front | grep -q "$APP"; then ok "the app is still open ($1)"; else bad "the app was left ($1): $(in_front)"; fi; }
@@ -77,7 +89,7 @@ disable_service() { adb shell settings delete secure enabled_accessibility_servi
 open_feed()  { adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $APP; clear_log; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 4; }
 other_app()  { adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 3; }
 send_link()  { fake "--ez short true --ez reel true"; sleep "${1:-3}"; }
-fake()       { local a=fakeyoutube; [[ $APP == "$IG" ]] && a=fakeinstagram; adb shell am start -n $APP/cz.antiscrol.$a.FakeActivity $1 > /dev/null; sleep 1; }
+fake()       { local a=fakeyoutube; [[ $APP == "$IG" ]] && a=fakeinstagram; [[ $APP == "$FB" || $APP == "$X" ]] && a=fakesocial; adb shell am start -n $APP/cz.antiscrol.$a.FakeActivity $1 > /dev/null; sleep 1; }
 return_to_app() { adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
 open_link()  { adb shell am force-stop $APP; other_app; clear_log; send_link; }
 
@@ -90,7 +102,9 @@ SHORT_Y=$((STATUS + $(dp 480)))
 NAV=$(adb shell dumpsys window | grep -oE 'navigationBars.*frame=\[0,[0-9]+\]' | grep -oE '[0-9]+\]$' | head -1 | tr -d ']')
 TAB_Y=$(( ${NAV:-$H} - $(dp 28) ))
 tap() { adb shell input tap "$1" "$2"; }
+to_choices() { swipe 80 20 600; sleep 2; }   # past the headline of our own screen
 ig_tab() { tap $((W * (2 * $1 - 1) / 10)) $TAB_Y; sleep "${2:-3}"; }   # 1 feed, 2 reels, 3 messages, 4 explore, 5 profile
+REELS_Y=$((H * 50 / 100)); FEED_Y=$((H * 60 / 100))   # in our own screen after to_choices
 echo "screen ${W}x$H @$DPI, status bar $STATUS, nav bar at ${NAV:-?}"
 
 adb shell settings put global hide_error_dialogs 1
@@ -226,13 +240,12 @@ expect_in_front "after a reel"
 note "the feed goes back to the top"
 clear_log
 swipe 70 40 400; sleep 2
-expect_not_seen "top of feed" "a little scrolling is fine"
-for _ in 1 2 3 4 5 6 7 8; do fake_log | grep -q "top of feed" && break; swipe 80 30 200; sleep 0.7; done
-expect_seen "top of feed" "then it went up"
-sleep 3; screenshot ig-feed-top
+expect_no_log "back to the top" "a little scrolling is fine"
+until_pulled
+sleep 4; screenshot ig-feed-top
 expect_not_seen "screen=" "still in the feed"
-if [[ $(fake_log | grep -o 'list=feed at=.*' | tail -1 | tr -d '\r') == "list=feed at=0" ]]; then ok "it is at the top"; else bad "it is not at the top: $(fake_log | grep list=feed | tail -2)"; fi
-if (( $(fake_log | grep -c "top of feed") < 3 )); then ok "without repeating itself"; else bad "it kept pressing"; fi
+expect_not_seen "top of feed" "without pressing the tab, which would reload the feed"
+expect_at_top feed
 
 note "a reel from a message"
 ig_tab 3; tap $((W / 2)) $(at 100); sleep 2
@@ -258,16 +271,16 @@ expect_screen "screen=story" "a story stays open"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 fake "--es go comments"; sleep 1; clear_log
 for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
-expect_not_seen "top of" "comments scroll freely"
+expect_no_log "back to the top" "comments scroll freely"
 adb shell input keyevent KEYCODE_BACK; sleep 1; ig_tab 5; clear_log
 for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
-expect_not_seen "top of" "a profile scrolls freely"
+expect_no_log "back to the top" "a profile scrolls freely"
 
 note "Explore"
 ig_tab 4; clear_log
-for _ in 1 2 3 4 5 6 7 8; do fake_log | grep -q "top of explore" && break; swipe 80 30 200; sleep 0.7; done
-expect_seen "top of explore" "it goes back to the top"
-sleep 4; clear_log; tap $((W / 2)) $(at 120); sleep 3
+until_pulled
+sleep 4; expect_at_top explore
+ clear_log; tap $((W / 2)) $(at 120); sleep 3
 expect_seen "screen=viewer" "a reel opened"
 expect_screen "screen=explore" "and went back"
 tap $((W / 2)) $(at 250); sleep 2
@@ -276,7 +289,7 @@ for _ in 1 2 3 4 5 6 7 8; do [[ $(fake_screen) == screen=posts ]] || break; swip
 expect_screen "screen=explore" "the posts under it do not go on forever"
 tap $((W / 2)) $(at 28); sleep 3; clear_log
 for _ in 1 2 3 4 5 6; do swipe 45 15 200; sleep 0.4; done; sleep 2
-expect_not_seen "top of" "searching is left alone"
+expect_no_log "back to the top" "searching is left alone"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 note "a reel from a link"
@@ -295,6 +308,44 @@ expect_screen "screen=home" "the next one is closed"
 expect_no_crash "Instagram"
 
 fi
+if [[ $PART == social ]]; then # ------------------------------------------------------------
+
+note "Facebook"
+APP=$FB; open_feed; screenshot facebook
+FB_TAB_Y=$(at 28)
+tap $((W * 3 / 8)) $FB_TAB_Y; sleep 3
+expect_seen "screen=Reels" "the Reels tab opened"
+expect_screen "screen=Home" "and went back home"
+clear_log; tap $((W / 2)) $(at 180); sleep 3
+expect_seen "screen=player" "a reel in the feed opened"
+expect_screen "screen=Home" "and was closed"
+expect_in_front "after a reel"
+clear_log; swipe 70 45 400; sleep 2
+expect_no_log "back to the top" "a little scrolling is fine"
+until_pulled
+sleep 4; expect_at_top Home
+expect_not_seen "pressed" "without reloading the feed"
+tap $((W * 5 / 8)) $FB_TAB_Y; sleep 2; clear_log
+for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
+expect_no_log "back to the top" "another tab scrolls freely"
+open_link
+expect_screen "screen=player" "a reel from a link plays"
+sleep 3; swipe 85 15 150; sleep 3
+expect_screen "screen=Home" "the next one is closed"
+expect_no_crash "Facebook"
+
+note "X"
+APP=$X; open_feed; clear_log
+until_pulled
+sleep 4; screenshot x-top; expect_at_top Home
+tap $((W / 2)) $(at 180); sleep 2
+expect_screen "screen=post" "a post opens"
+clear_log; for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
+expect_no_log "back to the top" "its replies scroll freely"
+expect_in_front "after a post"
+expect_no_crash "X"
+
+fi
 if [[ $PART == switches ]]; then # ------------------------------------------------------------
 
 note "rotation"
@@ -309,16 +360,28 @@ expect_screen "screen=home" "and was closed"
 
 note "one part switched off"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
-tap $((W / 2)) $(at 335); sleep 2; screenshot reels-off
+to_choices; screenshot choices; tap $((W / 4)) $REELS_Y; sleep 2; screenshot reels-off
 expect_log "reels=false" "the switch reached the service"
 APP=$IG; open_feed; ig_tab 2 4
 expect_screen "screen=reels" "the Reels tab works normally"
+
+note "a locked feed"
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
+tap $((W * 5 / 6)) $FEED_Y; sleep 2; screenshot feed-locked
+expect_log "instagramFeed=LOCKED" "the choice reached the service"
+APP=$IG; open_feed; clear_log
+for _ in 1 2 3; do swipe 75 45 300; sleep 3; expect_at_top feed; done
+expect_not_seen "screen=" "still in the feed"
+swipe 80 20 80; swipe 80 20 80; sleep 4; screenshot locked; expect_at_top feed
+expect_not_seen "top of feed" "without reloading"
+tap $((W / 2)) $(at 110); sleep 3
+expect_screen "screen=story" "stories open as usual"
 APP=$YT; open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
 expect_screen "screen=home" "Shorts are still closed"
 
 note "everything switched off"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
-tap $((W / 2)) $(at 145); sleep 2; screenshot paused
+swipe 20 90 300; swipe 20 90 300; sleep 1; tap $((W / 2)) $(at 145); sleep 2; screenshot paused
 expect_log "enabled=false" "the switch reached the service"
 open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
 expect_screen "screen=reel" "Shorts work normally"

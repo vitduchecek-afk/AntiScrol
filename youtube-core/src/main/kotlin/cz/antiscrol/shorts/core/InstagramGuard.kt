@@ -8,15 +8,15 @@ import kotlin.math.abs
  * - The Reels tab returns to the tab the user came from.
  * - A reel from the feed or Explore is closed. From a message, a link, a profile or a story it plays,
  *   and swiping to the next one closes it. All of them share one player.
- * - The feed and Explore stay, but after a few posts they go back to the top.
+ * - The feed and Explore stay, but they go back to the top, see [Leash].
  *
  * When a screen is not recognised it is left alone.
  */
-class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
-    data class Rules(val reels: Boolean = true, val feed: Boolean = true, val explore: Boolean = true) {
-        val any get() = reels || feed || explore
-    }
-
+class InstagramGuard(
+    private val reels: Boolean = true,
+    feed: Feed = Feed.SHORT,
+    explore: Feed = Feed.SHORT,
+) : AppGuard {
     private enum class Place { FEED, EXPLORE, EXPLORE_POSTS, REELS, MESSAGES, OTHER }
 
     private val player = ShortsGuard(pager = true)
@@ -38,9 +38,12 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
      */
     private var behind = 0
 
-    /** How far the list of a place has gone from its top. */
-    private val travel = mutableMapOf<Place, Int>()
-    private var calmUntil = Long.MIN_VALUE
+    private val leashes = mapOf(
+        Place.FEED to Leash(feed),
+        Place.EXPLORE to Leash(explore),
+        // Posts under the one that was opened; seeing that one is fine.
+        Place.EXPLORE_POSTS to Leash(if (explore == Feed.LOCKED) Feed.SHORT else explore),
+    )
 
     override fun onForeground(app: App, now: Long) {
         // Instagram's own screens report themselves too; those change nothing.
@@ -62,7 +65,7 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
             verdict = player.onPlayer(false, now)
             behind = players(ui)
             arrive(Place.REELS, now)
-            return if (rules.reels) Move(tab = lastTab) else null
+            return if (reels) Move(tab = lastTab) else null
         }
         if (tab != null) lastTab = tab
 
@@ -70,7 +73,7 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
         if (players < behind || (players > 0 && isKnown(ui, tab))) behind = players
         val viewer = players > behind
         if (viewer && place == Place.OTHER && now - placeSince >= UNKNOWN_MS) origin = Place.OTHER
-        if (rules.reels) {
+        if (reels) {
             verdict = player.onPlayer(viewer, now, invited = viewer && isInvited(ui))
             if (verdict == Verdict.CLOSE_INSIDE || verdict == Verdict.CLOSE_NEXT) return Move.BACK
         }
@@ -92,7 +95,7 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
         if (now != place) {
             place = now
             placeSince = at
-            if (now == Place.EXPLORE_POSTS && origin != Place.EXPLORE_POSTS) travel.remove(now)
+            if (now == Place.EXPLORE_POSTS && origin != Place.EXPLORE_POSTS) leashes.getValue(now).atTop()
         }
         if (now != Place.OTHER || at - placeSince >= UNKNOWN_MS) origin = now
     }
@@ -100,34 +103,28 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
     override fun onScroll(scroll: Scroll, ui: Ui, now: Long): Move? {
         if (scroll.isOf(VIEWER)) return onPlayerScroll(scroll, now)
         val here = place ?: return null
-        val move = when (here) {
-            Place.FEED -> Move(tab = FEED_TAB, once = true).takeIf { rules.feed }
-            Place.EXPLORE -> Move(tab = SEARCH_TAB, once = true).takeIf { rules.explore }
-            Place.EXPLORE_POSTS -> Move(once = true).takeIf { rules.explore }
-            else -> null
-        } ?: return null
-        val dy = scroll.dy
-        if (scroll.box.height < ui.window.height * 0.5 || abs(scroll.dx ?: 0) > abs(dy ?: 0)) return null
-        if (now < calmUntil) return null
-
-        val gone = when {
-            scroll.from == 0 -> 0
-            dy != null -> maxOf(0, (travel[here] ?: 0) + dy)
-            else -> 0
-        }
-        travel[here] = gone
-        val tooFar = gone >= ui.window.height * LEASH || (dy == null && scroll.from >= LEASH_ITEMS)
+        val leash = leashes[here] ?: return null
+        if (!Leash.concerns(scroll, ui.window) || !leash.scrolled(scroll, ui.window)) return null
         // The last look may be a moment old, so make sure before touching anything.
-        if (!tooFar || placeOf(ui, selectedTab(ui)) != here) return null
-        travel[here] = 0
+        if (placeOf(ui, selectedTab(ui)) != here) return null
         // Comments or the share sheet over the feed scroll too.
-        if (SHEET.any(ui::has)) return null
-        calmUntil = now + CALM_MS
-        return move
+        if (!scroll.isOf(FEED_LIST) && SHEET.any(ui::has)) {
+            leash.atTop()
+            return null
+        }
+        return when (here) {
+            Place.FEED -> Move(tab = FEED_TAB, up = true)
+            Place.EXPLORE -> Move(tab = SEARCH_TAB, up = true)
+            else -> Move(once = true).also { leash.atTop() }
+        }
+    }
+
+    override fun atTop() {
+        leashes[place]?.atTop()
     }
 
     private fun onPlayerScroll(scroll: Scroll, now: Long): Move? {
-        if (!rules.reels) return null
+        if (!reels) return null
         val dx = scroll.dx ?: 0
         val sideways = abs(dx) > abs(scroll.dy ?: 0)
         val (delta, size) = if (sideways) dx to scroll.box.width else scroll.dy to scroll.box.height
@@ -155,6 +152,8 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
     } || MESSAGES.any(ui::has) || PROFILE.any(ui::has)
 
     private fun selectedTab(ui: Ui) = TABS.firstOrNull { tab -> ui.find(tab).any { it.selected } }
+        // Should the names change, the home tab is still the first one.
+        ?: FEED_TAB.takeIf { TABS.none(ui::has) && ui.tabs.firstOrNull()?.selected == true && !ui.hasBackArrow }
 
     private fun placeOf(ui: Ui, tab: String?): Place = when {
         // Stories first: their reply field has the same name as the one in messages.
@@ -191,14 +190,11 @@ class InstagramGuard(private val rules: Rules = Rules()) : AppGuard {
         const val BACK_BUTTON = "action_bar_button_back"
         val PROFILE = listOf("profile_header_container", "profile_header_full_name", "row_profile_header")
         val FEED = listOf("main_feed_action_bar", "title_logo", "reels_tray_container")
+        val FEED_LIST = listOf("list")
         val SEARCH = listOf("explore_action_bar", "grid_card_layout_container")
         val POST = listOf("row_feed_button_like", "row_feed_photo_profile_name", "row_feed_profile_header")
         const val SEARCH_FIELD = "action_bar_search_edit_text"
 
-        /** In heights of the window: the stories and about three posts. */
-        const val LEASH = 2.0
-        const val LEASH_ITEMS = 4
-        const val CALM_MS = 1_500L
         const val UNKNOWN_MS = 800L
         const val NO_LINK_MS = 2_500L
     }
