@@ -5,7 +5,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The last things the guard did, for "Poslat záznam". Kept in memory only, and only what the guard
+ * The last things the guard did, for reports of problems. Kept in memory only, and only what the guard
  * saw of the two apps: names of their elements, never texts, people or other apps.
  */
 object Diary {

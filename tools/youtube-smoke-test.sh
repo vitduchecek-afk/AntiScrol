@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol, run by CI:
-#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|restart*>
+#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|lock|restart*>
 #
 # The stand-in apps have the package names and view ids of the real ones, so the real
 # service runs against them unchanged. What they cannot show is a change inside the real apps.
@@ -442,6 +442,82 @@ note "the permission taken away"
 disable_service
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-again
 expect_no_crash "debug build"
+
+fi
+if [[ $PART == lock ]]; then # ------------------------------------------------------------
+
+# Finger is a second accessibility service, in the stand-in: it finds things by their text.
+finger()  { adb logcat -c -b main; adb shell "am broadcast -a cz.antiscrol.FINGER --es text '$1' $2" > /dev/null; sleep 1; adb logcat -d -s Finger:I | grep -v '^-----' | tail -1; }
+sees()    { [[ $(finger "$1" "--ez part true") == *"sees "* ]]; }
+find_it() { local _; for _ in 1 2 3 4 5 6 7 8; do sees "$1" && return; swipe 75 40 300; sleep 1; done; return 1; }
+expect_text()    { if find_it "$1"; then ok "$2"; else bad "$2: '$1' is not there"; fi; }
+expect_no_text() { if find_it "$1"; then bad "$2: '$1' is there"; else ok "$2"; fi; swipe 20 95 200; swipe 20 95 200; sleep 1; }
+press() { local r; find_it "$1"; r=$(finger "$1" "--ez tap true"); sleep 1; if [[ $r == *" tapped"* && $r != *"not tapped"* ]]; then ok "tapped '$1'"; else bad "could not tap '$1': $r"; fi; }
+ours()  { adb shell am force-stop com.android.settings; adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; }
+mail()  { adb logcat -d -s FakeMail:I | grep -v '^-----'; }
+expect_mail() { if mail | grep -qF "$1"; then ok "$2"; else bad "$2: $(mail)"; fi; }
+both_services() { adb shell settings put secure enabled_accessibility_services "$SERVICE:$YT/cz.antiscrol.fakeyoutube.Finger"; adb shell settings put secure accessibility_enabled 1; sleep 4; }
+both_services
+adb root > /dev/null; sleep 3; adb wait-for-device
+
+note "a report of a problem"
+ours; press "Něco nefunguje"; screenshot report
+press "Otevřít v e-mailu"; if mail | grep -q "to="; then bad "an empty message was sent"; else ok "an empty one does not go anywhere"; fi 2>/dev/null
+adb shell input tap $((W / 2)) $((H * 42 / 100)); sleep 2; adb shell input text "Shorts%sproklouzly"; sleep 1; screenshot report-written
+adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+press "Přečíst si záznam"; expect_text "Rules(" "the log can be read first"
+press "Otevřít v e-mailu"; sleep 2; screenshot report-mail
+expect_mail "to=antiscrol@dukvit.cz subject=AntiScrol: Něco nefunguje" "the e-mail app got it"
+expect_mail "first=Shorts proklouzly log=true phone=true" "with the words and the log"
+adb shell input keyevent KEYCODE_BACK; sleep 2; swipe 20 95 200; swipe 20 95 200; sleep 1
+press "Přiložit záznam"; press "Otevřít v e-mailu"; sleep 2
+expect_mail "first=Shorts proklouzly log=false phone=true" "without the log when it is not wanted"
+adb shell input keyevent KEYCODE_BACK; sleep 2; swipe 20 95 200; swipe 20 95 200; sleep 1; press "Zpět"
+
+note "an idea"
+press "Mám nápad"; screenshot idea
+expect_no_text "Přiložit záznam" "no log with an idea"
+adb shell input tap $((W / 2)) $((H * 42 / 100)); sleep 2; adb shell input text "Tmavy%srezim"; sleep 1; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+press "Otevřít v e-mailu"; sleep 2
+expect_mail "first=Tmavy rezim log=false phone=false" "the e-mail app got it"
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+
+note "locking"
+ours; expect_text "5 minut" "the lengths are there"; screenshot lock-choice
+press "5 minut"; swipe 75 40 300; sleep 1; screenshot lock-chosen
+press "Zamknout na 5 minut"; sleep 1; screenshot lock-asking
+press "Ještě ne"; sleep 1; expect_no_text "Odemkne se za" "it can still be refused"
+press "Zamknout na 5 minut"; press "Zamknout"; LOCKED_AT=$SECONDS; sleep 2; screenshot locked
+still_locked() { ours; swipe 20 95 200; expect_text "Odemkne se za" "$1"; expect_no_text "Domovská stránka" "no settings to change"; }
+still_locked "it is locked"
+clear_log; tap $((W / 2)) $(at 145); sleep 2; expect_no_log "enabled=false" "the main switch does nothing"
+expect_text "Mám nápad" "writing to us still works"; swipe 20 95 200
+adb shell cmd uimode night yes > /dev/null; sleep 3; screenshot locked-dark; adb shell cmd uimode night no > /dev/null; sleep 2
+APP=$YT; open_feed; tap $((W / 4)) $SHORT_Y; sleep 3
+expect_seen "screen=reel" "a Short opened"
+expect_screen "screen=home" "and was closed, the guard works"
+
+note "ways around it"
+adb shell am force-stop $PKG; both_services; still_locked "closing the app by force does not help"
+adb shell settings put global auto_time 0
+adb shell cmd alarm set-time $(( ($(date +%s) + 40 * 86400) * 1000 )); sleep 2
+if (( $(adb shell date +%s) > $(date +%s) + 30 * 86400 )); then ok "the clock is 40 days ahead"; else bad "the clock did not move"; fi
+still_locked "that does not help"
+adb reboot; sleep 5; adb wait-for-device
+for _ in $(seq 1 60); do [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] && break; sleep 2; done
+sleep 8; adb shell input keyevent KEYCODE_MENU; adb shell wm dismiss-keyguard; both_services
+echo "  ${SECONDS} s, locked at $LOCKED_AT s, the phone says $(adb shell date)"
+if (( SECONDS - LOCKED_AT < 285 )); then still_locked "a restart does not help"; else bad "the test was too slow to try a restart"; fi
+
+note "the time is up"
+while (( SECONDS - LOCKED_AT < 305 )); do sleep 5; done
+# While the phone was off, only the clock can tell; when that was moved, a little more may be left.
+for _ in $(seq 1 12); do ours; find_it "Odemkne se za" || break; sleep 10; done
+expect_text "Domovská stránka" "the settings are back"
+echo "  unlocked $(( SECONDS - LOCKED_AT )) s after locking"
+swipe 20 95 200; swipe 20 95 200; sleep 1; clear_log; tap $((W / 2)) $(at 145); sleep 2; screenshot unlocked
+expect_log "enabled=false" "and can be changed"
+expect_no_crash "lock"
 
 fi
 if [[ $PART == restart* ]]; then # ------------------------------------------------------------

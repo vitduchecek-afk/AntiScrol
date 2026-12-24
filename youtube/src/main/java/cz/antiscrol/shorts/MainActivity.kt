@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
 import androidx.activity.ComponentActivity
@@ -12,32 +11,52 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cz.antiscrol.shorts.guard.Diary
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import cz.antiscrol.shorts.guard.Guarded
 import cz.antiscrol.shorts.guard.ShortsService
 import cz.antiscrol.shorts.core.Rules
 import cz.antiscrol.shorts.ui.MainScreen
+import cz.antiscrol.shorts.ui.ReportScreen
 import cz.antiscrol.shorts.ui.AntiScrolTheme
 import cz.antiscrol.shorts.ui.Status
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
+    private lateinit var locks: Locks
 
     // Checked again on every return from the system settings.
     private var allowed by mutableStateOf(false)
     private var installed by mutableStateOf(emptySet<Guarded>())
     private var rules by mutableStateOf(Rules())
+    private var locked by mutableLongStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         prefs = Prefs(this)
         rules = prefs.rules
+        locks = Locks(this)
+        locked = locks.left()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                locks.keep()
+                while (true) {
+                    locked = locks.left()
+                    delay(1_000)
+                }
+            }
+        }
+        val reports = Reports(this)
         setContent {
             val running by ShortsService.running.collectAsStateWithLifecycle()
             // After a cold start the system needs a moment to connect the service again.
@@ -46,8 +65,11 @@ class MainActivity : ComponentActivity() {
                 delay(2_000)
                 waited = true
             }
+            var report by rememberSaveable { mutableStateOf<ReportKind?>(null) }
             AntiScrolTheme {
-                MainScreen(
+                val writing = report
+                if (writing != null) ReportScreen(writing, reports) { report = null }
+                else MainScreen(
                     status = when {
                         (running || allowed && !waited) -> if (rules.enabled) Status.ON else Status.PAUSED
                         allowed -> Status.STUCK
@@ -55,10 +77,12 @@ class MainActivity : ComponentActivity() {
                     },
                     rules = rules,
                     installed = installed,
-                    onRulesChanged = { rules = it; prefs.rules = it },
+                    onRulesChanged = { if (locks.left() == 0L) { rules = it; prefs.rules = it } },
                     onOpenAccessibility = ::openAccessibilitySettings,
                     onOpenAppInfo = ::openAppInfo,
-                    onSendDiary = ::sendDiary,
+                    locked = locked,
+                    onLock = { locks.start(it.ms); locked = locks.left() },
+                    onReport = { report = it },
                 )
             }
         }
@@ -84,20 +108,6 @@ class MainActivity : ComponentActivity() {
 
     private fun openAppInfo() =
         open(Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-
-    /** Hands the troubleshooting log over to an app the user picks. Nothing is sent by itself. */
-    private fun sendDiary() {
-        fun version(name: String) = runCatching { packageManager.getPackageInfo(name, 0).versionName }.getOrNull()
-        val text = buildString {
-            appendLine("AntiScrol ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
-            for (app in Guarded.entries) for (name in app.packages) version(name)?.let { appendLine("${app.title} $it") }
-            appendLine("$rules, running=${ShortsService.running.value}")
-            appendLine()
-            append(Diary.text())
-        }
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, "Poslat záznam"))
-    }
 
     private fun open(intent: Intent) {
         runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

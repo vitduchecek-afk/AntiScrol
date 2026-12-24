@@ -54,9 +54,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.antiscrol.shorts.BuildConfig
+import cz.antiscrol.shorts.ReportKind
 import cz.antiscrol.shorts.core.Feed
+import cz.antiscrol.shorts.core.LockTime
 import cz.antiscrol.shorts.core.Rules
 import cz.antiscrol.shorts.core.Shorts
+import cz.antiscrol.shorts.core.inWords
 import cz.antiscrol.shorts.guard.Guarded
 import java.time.LocalDate
 
@@ -82,14 +85,17 @@ fun MainScreen(
     onRulesChanged: (Rules) -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    onSendDiary: () -> Unit,
+    /** How long the settings stay locked, 0 when they are open. */
+    locked: Long,
+    onLock: (LockTime) -> Unit,
+    onReport: (ReportKind) -> Unit,
 ) {
     val colors = LocalPalette.current
     val top by animateColorAsState(if (status == Status.PAUSED) colors.off else colors.on, tween(350), label = "top")
     Column(Modifier.fillMaxSize().background(colors.page).verticalScroll(rememberScrollState())) {
         when (status) {
             Status.SETUP, Status.STUCK -> Setup(status == Status.STUCK, onOpenAccessibility, onOpenAppInfo)
-            Status.ON, Status.PAUSED -> Home(top, rules, installed, onRulesChanged, onSendDiary)
+            Status.ON, Status.PAUSED -> if (locked > 0) Locked(locked, onReport) else Home(top, rules, installed, onRulesChanged, onLock, onReport)
         }
         Text(
             "AntiScrol ${BuildConfig.VERSION_NAME}. Bez reklam, bez účtu a bez internetu.",
@@ -102,7 +108,7 @@ fun MainScreen(
     Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(top))
 }
 
-private val EDGE = 24.dp
+internal val EDGE = 24.dp
 
 // ---------------------------------------------------------------------- first run
 
@@ -159,7 +165,9 @@ private fun Step(number: Int, text: String) {
 // ---------------------------------------------------------------------- running
 
 @Composable
-private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (Rules) -> Unit, onSendDiary: () -> Unit) {
+private fun Home(
+    top: Color, rules: Rules, installed: Set<Guarded>, onChange: (Rules) -> Unit, onLock: (LockTime) -> Unit, onReport: (ReportKind) -> Unit,
+) {
     val on = rules.enabled
     Hero(on, top) { onChange(rules.copy(enabled = it)) }
 
@@ -229,6 +237,9 @@ private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (R
         Choice(
             "Tytéž weby a k nim TikTok", listOf(Option(3, "Nehlídat", false), Option(1, "Hlídat stejně", true)), rules.web, on,
         ) { onChange(rules.copy(web = it)) }
+
+        Title("Zámek")
+        LockChoice(on, onLock)
     }
 
     Column(Modifier.padding(horizontal = EDGE)) {
@@ -238,17 +249,32 @@ private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (R
             val names = listOf(missing.dropLast(1).joinToString(), missing.last()).filter { it.isNotEmpty() }.joinToString(" nebo ")
             Quiet("Až si nainstaluješ $names, objeví se tu taky.")
         }
-        Title("Proklouzlo něco?")
-        Quiet(
-            "Zopakuj to a pošli záznam. Jsou v něm názvy a pohyby prvků na obrazovce, žádné příspěvky, zprávy ani adresy.",
-        )
-        Link("Poslat záznam", onSendDiary)
+        Contact(onReport)
     }
 }
 
-/** The whole top is the main switch. */
+/** Nothing to change here until the time is up. */
 @Composable
-private fun Hero(on: Boolean, background: Color, onChange: (Boolean) -> Unit) {
+private fun Locked(left: Long, onReport: (ReportKind) -> Unit) {
+    val colors = LocalPalette.current
+    Hero(on = true, colors.on, left, onChange = {})
+    Column(Modifier.padding(horizontal = EDGE)) {
+        Spacer(Modifier.height(26.dp))
+        Quiet("Nastavení je zamčené. AntiScrol hlídá dál tak, jak bylo naposledy nastavené, a do té doby tu nejde nic změnit ani vypnout.")
+        Contact(onReport)
+    }
+}
+
+@Composable
+private fun ColumnScope.Contact(onReport: (ReportKind) -> Unit) {
+    Title("Ozvi se")
+    Quiet("Proklouzlo něco, nebo ti tu něco chybí? Napiš to.")
+    for (kind in ReportKind.entries) Link(kind.title, { onReport(kind) })
+}
+
+/** The whole top is the main switch, unless it is [locked] for some time. */
+@Composable
+private fun Hero(on: Boolean, background: Color, locked: Long = 0, onChange: (Boolean) -> Unit) {
     val colors = LocalPalette.current
     val ink by animateColorAsState(if (on) colors.inkOn else colors.inkOff, tween(350), label = "ink")
     val spread by animateFloatAsState(if (on) 0f else 1f, tween(450), label = "dots")
@@ -257,17 +283,20 @@ private fun Hero(on: Boolean, background: Color, onChange: (Boolean) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(background)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
-            .semantics { stateDescription = if (on) "Zapnuto" else "Vypnuto" }
+            .then(
+                if (locked > 0) Modifier
+                else Modifier.toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+                    .semantics { stateDescription = if (on) "Zapnuto" else "Vypnuto" },
+            )
             .statusBarsPadding()
             .padding(horizontal = EDGE)
             .padding(top = 20.dp, bottom = 26.dp),
     ) {
         Text("AntiScrol", style = Type.name, color = ink)
         BigWord(if (on) "Dost" else "Ještě", spread, ink)
-        Text(if (on) line else "Jen jedno. A pak ještě jedno.", style = Type.line, color = ink)
+        Text(if (locked > 0) "Odemkne se za ${inWords(locked)}." else if (on) line else "Jen jedno. A pak ještě jedno.", style = Type.line, color = ink)
         Spacer(Modifier.height(4.dp))
-        Text(if (on) "Hlídám. Klepnutím mě vypneš." else "Nehlídám. Klepnutím to utneš.", style = Type.small, color = ink)
+        Text(if (locked > 0) "Hlídám. Zámek končí: ${endOf(locked)}." else if (on) "Hlídám. Klepnutím mě vypneš." else "Nehlídám. Klepnutím to utneš.", style = Type.small, color = ink)
     }
 }
 
@@ -351,31 +380,31 @@ private fun <T> Choice(title: String, options: List<Option<T>>, chosen: T, enabl
     }
 }
 
-private val SHAPE = RoundedCornerShape(10.dp)
+internal val SHAPE = RoundedCornerShape(10.dp)
 
 // ---------------------------------------------------------------------- text
 
 @Composable
-private fun ColumnScope.Title(text: String) {
+internal fun ColumnScope.Title(text: String) {
     Spacer(Modifier.height(30.dp))
     Text(text, style = Type.app, color = LocalPalette.current.ink)
     Spacer(Modifier.height(3.dp))
 }
 
 @Composable
-private fun Quiet(text: String) = Text(text, style = Type.text, color = LocalPalette.current.quiet)
+internal fun Quiet(text: String) = Text(text, style = Type.text, color = LocalPalette.current.quiet)
 
 @Composable
-private fun Link(text: String, onClick: () -> Unit) = Text(
+internal fun Link(text: String, onClick: () -> Unit, ink: Color = LocalPalette.current.ink) = Text(
     text,
     style = Type.text.copy(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline),
-    color = LocalPalette.current.ink,
+    color = ink,
     modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 13.dp),
 )
 
 @Composable
-private fun Button(text: String, background: Color, ink: Color, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(SHAPE).background(background).clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp)
+internal fun Button(text: String, background: Color, ink: Color, enabled: Boolean = true, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).clip(SHAPE).background(background).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 56.dp)
         .padding(horizontal = 18.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) { Text(text, style = Type.text.copy(fontWeight = FontWeight.Medium), color = ink) }

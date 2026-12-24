@@ -1,7 +1,10 @@
 package cz.antiscrol.shorts.guard
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Handler
@@ -14,6 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import cz.antiscrol.shorts.BuildConfig
+import cz.antiscrol.shorts.Locks
 import cz.antiscrol.shorts.Prefs
 import cz.antiscrol.shorts.core.App
 import cz.antiscrol.shorts.core.AppGuard
@@ -77,6 +81,11 @@ class ShortsService : AccessibilityService() {
     // Kept in a field: SharedPreferences holds its listeners weakly.
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
 
+    // Without this the lock could be shortened by moving the clock and restarting the phone.
+    private val clockChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = Locks(context).keep()
+    }
+
     // ------------------------------------------------------------------ life cycle
 
     override fun onServiceConnected() {
@@ -87,6 +96,8 @@ class ShortsService : AccessibilityService() {
         keyboards = getSystemService(InputMethodManager::class.java)
             .enabledInputMethodList.map { it.packageName }.toSet()
         prefs.store.registerOnSharedPreferenceChangeListener(prefsListener)
+        Locks(this).keep()
+        if (instance !== this) registerReceiver(clockChanged, IntentFilter(Intent.ACTION_TIME_CHANGED))
         applyPrefs()
         instance = this
         refreshRunning()
@@ -106,6 +117,7 @@ class ShortsService : AccessibilityService() {
     private fun shutDown() {
         if (!::prefs.isInitialized) return
         if (instance === this) instance = null
+        runCatching { unregisterReceiver(clockChanged) }
         refreshRunning()
         prefs.store.unregisterOnSharedPreferenceChangeListener(prefsListener)
         main.removeCallbacksAndMessages(null)
