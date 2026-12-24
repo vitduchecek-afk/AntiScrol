@@ -209,10 +209,11 @@ private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (R
     }
 
     Column(Modifier.padding(horizontal = EDGE)) {
-        val missing = Guarded.entries - installed
+        val missing = (Guarded.entries - installed).map { it.title }
         if (missing.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
-            Quiet("Až si nainstaluješ ${missing.joinToString(" nebo ") { it.title }}, objeví se tu taky.")
+            val names = listOf(missing.dropLast(1).joinToString(), missing.last()).filter { it.isNotEmpty() }.joinToString(" nebo ")
+            Quiet("Až si nainstaluješ $names, objeví se tu taky.")
         }
         Title("Proklouzlo něco?")
         Quiet(
