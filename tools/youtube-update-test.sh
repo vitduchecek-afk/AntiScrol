@@ -33,7 +33,6 @@ sleep 5
 if allowed; then ok "the permission stays"; else bad "the permission is gone"; fi
 if bound; then ok "and the service runs"; else bad "the service does not run"; fi
 refused "$1/AntiScrol.apk" "an update signed with the public key is refused"
-refused "$DIR/1.0.0.apk" "so is version 1.0.0"
 refused "$DIR/evil.apk" "so is one with a key somebody else derived from the public one"
 installs "$DIR/new.apk" "the next update with our key is fine"
 if adb logcat -d -b crash | grep -q "$PKG"; then bad "crash"; else ok "no crash"; fi

@@ -16,9 +16,10 @@ tr -d '[:space:]' <<< "${ANTISCROL_KEY#*:}" | base64 -d > "$DIR/new.p12"
 OLD=(--ks keystore/antiscrol-test.jks --ks-key-alias antiscrol --ks-pass pass:antiscrol)
 NEW=(--ks "$DIR/new.p12" --ks-key-alias antiscrol --ks-pass env:KEY_PASS)
 
-# The old key may only hand its data over, nothing else.
+# The old key may only hand over: the data and the one permission every version declares for itself
+# (without that Android calls the update a duplicate). It cannot sign updates any more, that is "rollback".
 "$SIGNER" rotate --out "$DIR/lineage" \
-  --old-signer "${OLD[@]}" --set-installed-data true --set-rollback false --set-shared-uid false --set-permission false --set-auth false \
+  --old-signer "${OLD[@]}" --set-installed-data true --set-rollback false --set-shared-uid false --set-permission true --set-auth false \
   --new-signer "${NEW[@]}"
 "$SIGNER" sign "${OLD[@]}" --next-signer "${NEW[@]}" --lineage "$DIR/lineage" --rotation-min-sdk-version 28 --out "$2" "$1"
 "$SIGNER" verify --min-sdk-version 28 --print-certs "$2"
