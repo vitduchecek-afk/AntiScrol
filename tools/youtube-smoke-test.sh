@@ -47,7 +47,8 @@ expect_log()      { if service_log | grep -qF "$1"; then ok "$2"; else bad "$2: 
 
 expect_no_log()   { if service_log | grep -qF "$1"; then bad "$2: '$1' in the log"; else ok "$2"; fi; }
 expect_at_top()   { # expect_at_top <list>
-  local now; now=$(fake_log | grep "list=$1 " | tail -1 | tr -d '\r')
+  local now _
+  for _ in 1 2 3 4 5 6 7 8; do now=$(fake_log | grep "list=$1 " | tail -1 | tr -d '\r'); [[ $now == *"=0" ]] && break; sleep 1; done
   if [[ $now == *"=0" ]]; then ok "$1 is at the top"; else bad "$1 is not at the top: '$now'"; fi
 }
 until_pulled() { # scrolls until the guard has had enough

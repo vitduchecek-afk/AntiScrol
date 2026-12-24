@@ -149,6 +149,9 @@ class ShortsService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (current != null) lookSoon()
             AccessibilityEvent.TYPE_VIEW_CLICKED -> if (guard != null) {
                 guard.onTouch()
+                // Something may be opening; that matters more than the list.
+                pulled = null
+                main.removeCallbacks(pullStep)
                 lookSoon()
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> if (guard != null) onScroll(guard, event)
@@ -214,7 +217,7 @@ class ShortsService : AccessibilityService() {
     private fun look() {
         val app = current ?: return
         val guard = guards[app] ?: return
-        if (leaving != null) return
+        if (leaving != null || pulled != null) return
         lastLook = now()
         val ui = LiveUi.of(app, windows)
         if (ui == null) {
@@ -317,12 +320,17 @@ class ShortsService : AccessibilityService() {
     private fun up(list: AccessibilityNodeInfo): Boolean {
         val browser = current?.takeIf { it in Guarded.BROWSERS }
             ?: return list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-        // Chrome hardly moves when asked to scroll, but it jumps to anything it should show.
-        val page = LiveUi.of(browser, windows)?.webPage() ?: return false
+        // The remembered screen may be from before the page was there.
+        if (Build.VERSION.SDK_INT >= 33) clearCache()
+        val page = LiveUi.of(browser, windows)?.webPage() ?: LiveUi.Page(list)
         val first = page.firstAbove()
         debug("up to ${first?.className}, page ${page.node.className}")
-        return first?.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) == true ||
+        // Chrome hardly moves when asked to scroll, but it jumps to anything it should show.
+        if (first?.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) != true) {
             page.node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        }
+        // Whether it worked shows only in the next event, see pageAt.
+        return true
     }
 
     private fun continuePulling() {
@@ -401,7 +409,7 @@ class ShortsService : AccessibilityService() {
         private const val PULL_EVERY_MS = 250L
         private const val MAX_PULLS = 16
         private const val JUMP_EVERY_MS = 500L
-        private const val MAX_JUMPS = 4
+        private const val MAX_JUMPS = 6
         private const val MAX_DUMPS = 25
         private const val DUMP_AFTER_MS = 700L
     }
