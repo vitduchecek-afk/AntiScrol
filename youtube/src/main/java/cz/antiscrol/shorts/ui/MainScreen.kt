@@ -127,7 +127,7 @@ private fun Setup(stuck: Boolean, onOpenAccessibility: () -> Unit, onOpenAppInfo
             color = colors.inkOn,
         )
         Spacer(Modifier.height(26.dp))
-        Button("Otevřít Usnadnění přístupu", colors.inkOn, if (colors.inkOn == colors.sun) colors.onSun else Color.White, onOpenAccessibility)
+        Button("Otevřít Usnadnění přístupu", colors.inkOn, if (colors.inkOn == colors.sun) colors.onSun else Color.White, onClick = onOpenAccessibility)
     }
 
     Column(Modifier.padding(horizontal = EDGE)) {
