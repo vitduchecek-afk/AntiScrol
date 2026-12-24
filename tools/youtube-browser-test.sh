@@ -20,6 +20,7 @@ expect_seen() { if grep -qF "show $1" "$LOG"; then ok "$2"; else bad "$2: $1 was
 expect_top()  { local now; now=$(tail -1 "$LOG"); if [[ $now == *" y=0" ]]; then ok "$1"; else bad "$1: '$now'"; fi; }
 expect_low()  { local y; y=$(tail -1 "$LOG" | sed 's/.*y=//'); if (( ${y:-0} > 2500 )); then ok "$1 (y=$y)"; else bad "$1: y=${y:-none}"; fi; }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr 'x' ' ')
+early=0
 swipe() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) "${1:-200}"; sleep 0.6; }
 open() { adb shell am start -a android.intent.action.VIEW -d "$1" -p $CHROME > /dev/null; until_shown; sleep "${2:-5}"; }
 # Without old tabs: Chrome on an emulator crashes with more of them.
@@ -30,7 +31,9 @@ steady() { # steady <function>
   local n; for n in 1 2 3; do
     "$1"
     if service_log | grep -q "going back" || adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity" | grep -q $CHROME; then return; fi
-    echo "  --   Chrome closed itself, attempt $n"; adb logcat -d -b crash | grep -m3 -iE "chrom|signal" | cut -c1-200
+    echo "  --   Chrome closed itself, attempt $n"
+    adb shell dumpsys activity exit-info $CHROME | grep -m2 -E "reason=" | cut -c1-240
+    adb logcat -d -b all | grep -E "Killing [0-9]+:$CHROME|$CHROME.*has died|lowmemorykiller.*chrome|FATAL|Fatal signal" | head -4 | cut -c1-240
   done
 }
 other_app() { adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 3; }
@@ -65,11 +68,14 @@ expect_page www.noviny.test/znovu "and the browser went back"
 
 for site in www.instagram.com/ x.com/home www.facebook.com/ www.reddit.com/; do
   note "the feed at $site"
-  feed() { home; start; open "https://$site" 4; swipe 500; sleep 1; }
-  steady feed
-  if service_log | grep -q "back to the top"; then bad "a little scrolling is not fine"; else ok "a little scrolling is fine"; fi
-  for _ in 1 2 3 4 5 6 7 8 9; do service_log | grep -q "back to the top" && break; swipe; done
-  sleep 6; screenshot feed
+  feed() {
+    home; start; open "https://$site" 4; swipe 500; sleep 1
+    early=$(service_log | grep -c "back to the top")
+    for _ in 1 2 3 4 5 6 7 8 9; do service_log | grep -q "back to the top" && break; swipe; done
+    sleep 6
+  }
+  steady feed; screenshot feed
+  if (( early )); then bad "a little scrolling is not fine"; else ok "a little scrolling is fine"; fi
   if service_log | grep -q "back to the top"; then ok "it went up"; else bad "it did not go up"; fi
   expect_top "it is at the top"
   sed "s/^/      page | /" "$LOG"; service_log | grep -E "up to|the top"
