@@ -66,6 +66,9 @@ interface AppGuard {
     /** The user tapped something in the app. */
     fun onTouch()
 
+    /** The same, when it is known what was tapped. [label] is what a screen reader would call it. */
+    fun onTap(label: String, now: Long) = onTouch()
+
     fun look(ui: Ui, now: Long): Move?
 
     fun onScroll(scroll: Scroll, ui: Ui, now: Long): Move?

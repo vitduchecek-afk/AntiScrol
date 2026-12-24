@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import cz.antiscrol.shorts.BuildConfig
 import cz.antiscrol.shorts.core.Feed
 import cz.antiscrol.shorts.core.Rules
+import cz.antiscrol.shorts.core.Shorts
 import cz.antiscrol.shorts.guard.Guarded
 import java.time.LocalDate
 
@@ -177,7 +178,12 @@ private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (R
         }
         if (Guarded.YOUTUBE in installed) {
             Title(Guarded.YOUTUBE.title)
-            Videos("Shorts", rules.shorts, on) { onChange(rules.copy(shorts = it)) }
+            Choice(
+                "Shorts",
+                listOf(Option(3, "Volně", Shorts.FREE), Option(2, "Jedno", Shorts.ONE), Option(1, "Vůbec", Shorts.NONE)),
+                rules.shorts, on,
+            ) { onChange(rules.copy(shorts = it)) }
+            if (rules.shorts == Shorts.ONE) Quiet("Pustíš si ten, na který narazíš. Na další už nepřejedeš.")
             Posts("Domovská stránka", rules.youtubeFeed, on) { onChange(rules.copy(youtubeFeed = it)) }
         }
         if (Guarded.FACEBOOK in installed) {

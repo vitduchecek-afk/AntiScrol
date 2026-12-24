@@ -188,6 +188,7 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<NOTES
           - Nově LinkedIn (příspěvky a záložka Video), Pinterest, Bluesky, Tumblr a 9GAG.
+          - Shorts mají tři volby: volně, jedno, vůbec. „Jedno“ pustí ten, na který narazíš, ale na další už nepřejedeš.
           - Bezpečnější aktualizace: od této verze je AntiScrol podepsaný soukromým klíčem, takže falešnou aktualizaci Android 9 a novější odmítne.
           - Reddit se už nehlídá.
 

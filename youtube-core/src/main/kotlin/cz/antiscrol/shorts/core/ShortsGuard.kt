@@ -58,6 +58,11 @@ class ShortsGuard(private val pager: Boolean = false) {
         permittedClosedAt = NEVER
     }
 
+    /** The permitted video was left for the endless rest without swiping. */
+    fun onRest() {
+        if (open && verdict == Verdict.ALLOWED) verdict = Verdict.CLOSE_NEXT
+    }
+
     /**
      * Called with every look at the screen while the app is in front.
      * @param invited a player that has just opened may stay even without a link
@@ -93,7 +98,8 @@ class ShortsGuard(private val pager: Boolean = false) {
         val moved = if (pager) {
             pageTurned(deltaY ?: 0, fromIndex.takeIf { it >= 0 && it == toIndex }, height, now)
         } else if (deltaY != null) {
-            travel += deltaY
+            // While opening, the player may move to its first video by itself.
+            if (now == NEVER || now - openedAt >= SETTLE_MS) travel += deltaY
             height > 0 && abs(travel) >= height / 2
         } else {
             val settled = fromIndex >= 0 && fromIndex == toIndex

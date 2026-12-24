@@ -6,7 +6,7 @@ Jen tě vrátí, když se začneš propadat.
 | Kde | Co se dá omezit |
 |---|---|
 | Instagram | Reels, příspěvky pod stories, Objevovat |
-| YouTube | Shorts, domovská stránka |
+| YouTube | Shorts (volně, jedno, vůbec), domovská stránka |
 | Facebook | Reels, příspěvky |
 | X, Threads, Bluesky, Tumblr, 9GAG | příspěvky |
 | LinkedIn | záložka Video, příspěvky |
@@ -16,6 +16,7 @@ Jen tě vrátí, když se začneš propadat.
 
 - **Příspěvky** mají tři stupně: volně, kousek (asi dvě obrazovky a zpátky nahoru), vůbec (stránka se nepohne).
 - **Krátká videa** se buď pouštějí, nebo hned zavřou. Video z odkazu či zprávy se přehraje vždycky, ale jen to jedno.
+- **Shorts** mají navíc volbu „jedno“: Short, na který narazíš, se přehraje, na další už nepřejedeš. Tlačítko Shorts dole se zavře.
 - Zprávy, stories, profily, hledání, komentáře a běžná videa zůstávají beze změny.
 - Hlídané prohlížeče: Chrome, Samsung Internet, Firefox, Edge, Brave, Vivaldi, Opera, DuckDuckGo.
 - Aplikace TikTok se neomezuje: nic než nekonečná videa v ní není, stačí ji odinstalovat.

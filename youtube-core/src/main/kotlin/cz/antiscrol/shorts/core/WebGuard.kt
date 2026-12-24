@@ -14,6 +14,8 @@ class WebGuard(rules: Rules) : AppGuard {
         val feed: Leash = Leash(Feed.FREE),
         val explore: Leash = Leash(Feed.FREE),
         val closeVideos: Boolean = false,
+        /** One video chosen on another page of the browser may play. */
+        val one: Boolean = false,
         val page: (String) -> Page,
     )
 
@@ -52,7 +54,7 @@ class WebGuard(rules: Rules) : AppGuard {
             verdict = Verdict.CLOSE_INSIDE
             return Move.BACK
         }
-        verdict = player.onPlayer(page == Page.VIDEO, now)
+        verdict = player.onPlayer(page == Page.VIDEO, now, invited = site.one && elsewhere != null)
         if (page != Page.VIDEO) {
             noLinkSince(now)
             allowed = null
@@ -151,7 +153,7 @@ class WebGuard(rules: Rules) : AppGuard {
                 }
             },
             { r ->
-                Site("youtube.com", Leash(r.youtubeFeed), closeVideos = r.shorts) { path ->
+                Site("youtube.com", Leash(r.youtubeFeed), closeVideos = r.shorts != Shorts.FREE, one = r.shorts == Shorts.ONE) { path ->
                     if (under(path, "/shorts")) Page.VIDEO else if (path == "/") Page.FEED else Page.OTHER
                 }
             },

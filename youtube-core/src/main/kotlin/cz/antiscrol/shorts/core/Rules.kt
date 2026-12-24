@@ -12,13 +12,25 @@ enum class Feed {
     LOCKED,
 }
 
+/** What happens to a Short that was not sent by a link. */
+enum class Shorts {
+    /** One after another, as YouTube likes it. */
+    FREE,
+
+    /** The one the user came across and opened plays, swiping to the next one goes back. */
+    ONE,
+
+    /** Closed. */
+    NONE,
+}
+
 /** Everything the user can choose. A video is closed when its rule is true. */
 data class Rules(
     val enabled: Boolean = true,
     val reels: Boolean = true,
     val instagramFeed: Feed = Feed.SHORT,
     val explore: Feed = Feed.SHORT,
-    val shorts: Boolean = true,
+    val shorts: Shorts = Shorts.NONE,
     val youtubeFeed: Feed = Feed.FREE,
     val facebookReels: Boolean = true,
     val facebookFeed: Feed = Feed.SHORT,

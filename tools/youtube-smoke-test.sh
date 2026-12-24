@@ -216,6 +216,33 @@ send_link 4
 expect_screen "screen=home" "closed: nobody sent it"
 expect_no_crash "YouTube"
 
+note "one Short"
+# Without the other apps Shorts are the first choice in our settings.
+for app in $IG $FB $X $LI; do adb uninstall $app > /dev/null; done
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
+tap $((W / 2)) $REELS_Y; sleep 2; screenshot shorts-one
+expect_log "shorts=ONE" "the choice reached the service"
+open_feed; tap $((W / 4)) $SHORT_Y; sleep 8
+expect_screen "screen=reel page=0" "a Short from the home page plays"
+tap $((W / 2)) $((H / 2)); sleep 1; half_swipe; sleep 3
+expect_screen "screen=reel page=0" "a like and a half swipe are fine"
+swipe_to_next; sleep 3
+expect_seen "page=1" "the next one came"
+expect_screen "screen=home" "and was closed"
+tap $((W / 4)) $SHORT_Y; sleep 5
+expect_screen "screen=reel page=0" "another one can be chosen"
+clear_log; tap $((W * 3 / 10)) $TAB_Y; sleep 3
+expect_screen "screen=home" "the Shorts button under it closes it"
+clear_log; tap $((W * 3 / 10)) $TAB_Y; sleep 3
+expect_seen "screen=reel" "the Shorts button opened them"
+expect_screen "screen=home" "and they were closed"
+open_link
+expect_screen "screen=reel page=0" "a linked Short plays"
+swipe_to_next; sleep 3
+expect_screen "screen=home" "the next one is closed"
+expect_in_front "one Short"
+expect_no_crash "one Short"
+
 fi
 if [[ $PART == instagram ]]; then # ------------------------------------------------------------
 APP=$IG

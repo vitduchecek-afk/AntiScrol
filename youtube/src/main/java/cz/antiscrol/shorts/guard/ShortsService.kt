@@ -148,7 +148,9 @@ class ShortsService : AccessibilityService() {
             }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (current != null) lookSoon()
             AccessibilityEvent.TYPE_VIEW_CLICKED -> if (guard != null) {
-                guard.onTouch()
+                val label = (event.contentDescription ?: event.text.joinToString(" ")).toString()
+                debug("tap on ${event.className}, the Shorts button: ${label == "Shorts"}")
+                guard.onTap(label, now())
                 // Something may be opening; that matters more than the list.
                 pulled = null
                 main.removeCallbacks(pullStep)

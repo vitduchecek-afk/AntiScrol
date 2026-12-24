@@ -22,6 +22,7 @@ adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 5
 adb shell input tap $((W * 5 / 6)) $((H * 733 / 1000)); sleep 2; look choices
 adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; look home
 adb shell input swipe 540 1800 540 700 600; sleep 5; look scrolled
+adb shell input tap $((W * 3 / 8)) $((H * 943 / 1000)); sleep 6; look shorts-button
 adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 4
 adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/shorts/aqz-KE-bpKQ" -p $YT > /dev/null; sleep 20; look link
 adb shell input swipe 540 1700 540 500 250; sleep 5; look swiped

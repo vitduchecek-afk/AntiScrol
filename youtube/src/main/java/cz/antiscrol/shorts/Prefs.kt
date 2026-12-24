@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import cz.antiscrol.shorts.core.Feed
 import cz.antiscrol.shorts.core.Rules
+import cz.antiscrol.shorts.core.Shorts
 
 /** Stored only on the phone, shared by the screen and the service. */
 class Prefs(context: Context) {
@@ -17,7 +18,9 @@ class Prefs(context: Context) {
                 // Before version 1.0 these two were switches.
                 instagramFeed = feed("instagramFeed", if (flag("feed", true)) instagramFeed else Feed.FREE),
                 explore = feed("instagramExplore", if (flag("explore", true)) explore else Feed.FREE),
-                shorts = flag("shorts", shorts),
+                // Before version 1.1 this was a switch.
+                shorts = Shorts.entries.firstOrNull { it.name == store.getString("shortsMode", null) }
+                    ?: if (flag("shorts", true)) shorts else Shorts.FREE,
                 youtubeFeed = feed("youtubeFeed", youtubeFeed),
                 facebookReels = flag("facebookReels", facebookReels),
                 facebookFeed = feed("facebookFeed", facebookFeed),
@@ -38,7 +41,7 @@ class Prefs(context: Context) {
             .putBoolean("reels", value.reels)
             .putString("instagramFeed", value.instagramFeed.name)
             .putString("instagramExplore", value.explore.name)
-            .putBoolean("shorts", value.shorts)
+            .putString("shortsMode", value.shorts.name)
             .putString("youtubeFeed", value.youtubeFeed.name)
             .putBoolean("facebookReels", value.facebookReels)
             .putString("facebookFeed", value.facebookFeed.name)

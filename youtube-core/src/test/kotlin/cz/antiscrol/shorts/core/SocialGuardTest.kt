@@ -159,7 +159,7 @@ class SocialGuardTest {
 
     @Test
     fun `YouTube's home page has a leash of its own`() {
-        val guard = YouTubeGuard(shorts = false, feed = Feed.LOCKED).start()
+        val guard = YouTubeGuard(Shorts.FREE, feed = Feed.LOCKED).start()
         assertNull(guard.see(home))
         assertEquals(up, guard.scroll(home, 900))
         assertNull(guard.see(ui("reel_recycler" to full())))

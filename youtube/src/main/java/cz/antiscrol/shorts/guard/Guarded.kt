@@ -4,6 +4,7 @@ import cz.antiscrol.shorts.core.AppGuard
 import cz.antiscrol.shorts.core.Feed
 import cz.antiscrol.shorts.core.InstagramGuard
 import cz.antiscrol.shorts.core.Rules
+import cz.antiscrol.shorts.core.Shorts
 import cz.antiscrol.shorts.core.SocialGuard
 import cz.antiscrol.shorts.core.WebGuard
 import cz.antiscrol.shorts.core.YouTubeGuard
@@ -27,7 +28,7 @@ enum class Guarded(val title: String, vararg val packages: String) {
     fun guard(rules: Rules): AppGuard? = when (this) {
         INSTAGRAM -> InstagramGuard(rules.reels, rules.instagramFeed, rules.explore)
             .takeIf { rules.reels || rules.instagramFeed != Feed.FREE || rules.explore != Feed.FREE }
-        YOUTUBE -> YouTubeGuard(rules.shorts, rules.youtubeFeed).takeIf { rules.shorts || rules.youtubeFeed != Feed.FREE }
+        YOUTUBE -> YouTubeGuard(rules.shorts, rules.youtubeFeed).takeIf { rules.shorts != Shorts.FREE || rules.youtubeFeed != Feed.FREE }
         FACEBOOK -> SocialGuard.facebook(rules).takeIf { rules.facebookReels || rules.facebookFeed != Feed.FREE }
         X -> onlyFeed(rules.xFeed)
         THREADS -> onlyFeed(rules.threadsFeed)

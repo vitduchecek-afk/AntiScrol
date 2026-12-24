@@ -66,6 +66,16 @@ class WebGuardTest {
     }
 
     @Test
+    fun `one Short chosen in the browser plays when that is allowed`() {
+        guard = WebGuard(Rules(shorts = Shorts.ONE)); start()
+        repeat(6) { assertNull(see("youtube.com")) }
+        assertNull(see("youtube.com/shorts/one"))
+        assertEquals(Move.BACK, see("youtube.com/shorts/two"))
+        assertNull(see("youtube.com"))
+        assertEquals("Reels have no such choice", Move.BACK, see("instagram.com/reels/abc"))
+    }
+
+    @Test
     fun `the page from before may show for a moment`() {
         start(App.OTHER)
         assertNull(see("seznam.cz"))
