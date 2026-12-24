@@ -260,7 +260,7 @@ private fun Locked(left: Long, onReport: (ReportKind) -> Unit) {
     Hero(on = true, colors.on, left, onChange = {})
     Column(Modifier.padding(horizontal = EDGE)) {
         Spacer(Modifier.height(26.dp))
-        Quiet("Nastavení je zamčené. AntiScrol hlídá dál tak, jak bylo naposledy nastavené, a do té doby tu nejde nic změnit ani vypnout.")
+        Quiet("Nastavení je zamčené. AntiScrol hlídá dál tak, jak ho máš nastavený. Dokud zámek běží, nejde tu nic změnit ani vypnout.")
         Contact(onReport)
     }
 }

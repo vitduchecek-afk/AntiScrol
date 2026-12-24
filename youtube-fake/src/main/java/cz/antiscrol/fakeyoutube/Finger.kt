@@ -25,7 +25,7 @@ class Finger : AccessibilityService() {
                 val done = target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
                 Log.i("Finger", if (done) "tapped" else "not tapped")
             } else {
-                Log.i("Finger", if (node != null) "sees ${node.text}" else "does not see it")
+                Log.i("Finger", if (node != null) "sees ${node.text.take(40).replace(Regex("\\s"), " ")}" else "does not see it")
             }
         }
     }

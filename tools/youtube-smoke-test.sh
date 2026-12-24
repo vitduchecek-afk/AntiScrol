@@ -451,33 +451,37 @@ finger()  { adb logcat -c -b main; adb shell "am broadcast -a cz.antiscrol.FINGE
 sees()    { [[ $(finger "$1" "--ez part true") == *"sees "* ]]; }
 find_it() { local _; for _ in 1 2 3 4 5 6 7 8; do sees "$1" && return; swipe 75 40 300; sleep 1; done; return 1; }
 expect_text()    { if find_it "$1"; then ok "$2"; else bad "$2: '$1' is not there"; fi; }
-expect_no_text() { if find_it "$1"; then bad "$2: '$1' is there"; else ok "$2"; fi; swipe 20 95 200; swipe 20 95 200; sleep 1; }
+expect_no_text() { if find_it "$1"; then bad "$2: '$1' is there"; else ok "$2"; fi; to_top; }
 press() { local r; find_it "$1"; r=$(finger "$1" "--ez tap true"); sleep 1; if [[ $r == *" tapped"* && $r != *"not tapped"* ]]; then ok "tapped '$1'"; else bad "could not tap '$1': $r"; fi; }
 ours()  { adb shell am force-stop com.android.settings; adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; }
 mail()  { adb logcat -d -s FakeMail:I | grep -v '^-----'; }
 expect_mail() { if mail | grep -qF "$1"; then ok "$2"; else bad "$2: $(mail)"; fi; }
+to_top() { local _; for _ in 1 2 3 4 5; do swipe 25 90 150; done; sleep 1; }
+write() { # into the only field on the screen, and puts the keyboard away
+  to_top; adb shell input tap $((W / 2)) $((H * 33 / 100)); sleep 2; adb shell input text "$1"; sleep 1
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+}
 both_services() { adb shell settings put secure enabled_accessibility_services "$SERVICE:$YT/cz.antiscrol.fakeyoutube.Finger"; adb shell settings put secure accessibility_enabled 1; sleep 4; }
 both_services
 adb root > /dev/null; sleep 3; adb wait-for-device
 
 note "a report of a problem"
 ours; press "Něco nefunguje"; screenshot report
-press "Otevřít v e-mailu"; if mail | grep -q "to="; then bad "an empty message was sent"; else ok "an empty one does not go anywhere"; fi 2>/dev/null
-adb shell input tap $((W / 2)) $((H * 42 / 100)); sleep 2; adb shell input text "Shorts%sproklouzly"; sleep 1; screenshot report-written
-adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+if [[ $(finger "Otevřít v e-mailu" "--ez tap true") == *"not tapped"* ]]; then ok "an empty one does not go anywhere"; else bad "an empty message can be sent"; fi
+write "Shorts%sproklouzly"; screenshot report-written
 press "Přečíst si záznam"; expect_text "Rules(" "the log can be read first"
 press "Otevřít v e-mailu"; sleep 2; screenshot report-mail
 expect_mail "to=antiscrol@dukvit.cz subject=AntiScrol: Něco nefunguje" "the e-mail app got it"
 expect_mail "first=Shorts proklouzly log=true phone=true" "with the words and the log"
-adb shell input keyevent KEYCODE_BACK; sleep 2; swipe 20 95 200; swipe 20 95 200; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 2; to_top
 press "Přiložit záznam"; press "Otevřít v e-mailu"; sleep 2
 expect_mail "first=Shorts proklouzly log=false phone=true" "without the log when it is not wanted"
-adb shell input keyevent KEYCODE_BACK; sleep 2; swipe 20 95 200; swipe 20 95 200; sleep 1; press "Zpět"
+adb shell input keyevent KEYCODE_BACK; sleep 2; to_top; press "Zpět"
 
 note "an idea"
 press "Mám nápad"; screenshot idea
 expect_no_text "Přiložit záznam" "no log with an idea"
-adb shell input tap $((W / 2)) $((H * 42 / 100)); sleep 2; adb shell input text "Tmavy%srezim"; sleep 1; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+write "Tmavy%srezim"
 press "Otevřít v e-mailu"; sleep 2
 expect_mail "first=Tmavy rezim log=false phone=false" "the e-mail app got it"
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -513,9 +517,9 @@ note "the time is up"
 while (( SECONDS - LOCKED_AT < 305 )); do sleep 5; done
 # While the phone was off, only the clock can tell; when that was moved, a little more may be left.
 for _ in $(seq 1 12); do ours; find_it "Odemkne se za" || break; sleep 10; done
-expect_text "Domovská stránka" "the settings are back"
+to_top; expect_text "Domovská stránka" "the settings are back"
 echo "  unlocked $(( SECONDS - LOCKED_AT )) s after locking"
-swipe 20 95 200; swipe 20 95 200; sleep 1; clear_log; tap $((W / 2)) $(at 145); sleep 2; screenshot unlocked
+to_top; clear_log; tap $((W / 2)) $(at 145); sleep 2; screenshot unlocked
 expect_log "enabled=false" "and can be changed"
 expect_no_crash "lock"
 

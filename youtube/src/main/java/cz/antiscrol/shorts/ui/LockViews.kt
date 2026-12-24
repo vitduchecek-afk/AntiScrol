@@ -81,7 +81,7 @@ fun LockChoice(enabled: Boolean, onLock: (LockTime) -> Unit) {
         titleContentColor = colors.ink,
         textContentColor = colors.quiet,
         shape = SHAPE,
-        title = { Text("Zamknout na ${time.title}?", style = Type.app) },
+        title = { Text("Zamknout na ${time.title.replace(' ', '\u00A0')}?", style = Type.app) },
         text = { Text("Odemkne se: ${endOf(time.ms)}. Dřív to tady zrušit nepůjde.", style = Type.text) },
         confirmButton = {
             TextButton(onClick = { asking = false; chosen = null; onLock(time) }) { Text("Zamknout", style = Type.chosen, color = colors.ink) }
