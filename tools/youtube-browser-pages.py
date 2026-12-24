@@ -11,6 +11,7 @@ PAGE = """<!doctype html><meta name=viewport content="width=device-width">
 <script>
 const say=w=>fetch('/said?'+encodeURIComponent(w+' '+location.host+location.pathname+' t='+Date.now()+' y='+Math.round(scrollY)));
 addEventListener('pageshow',()=>say('show'));addEventListener('popstate',()=>say('show'));
+setInterval(()=>document.hidden||say('now'),1000);
 let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>say('scrolled'),120)});
 </script>"""
 

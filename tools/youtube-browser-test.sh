@@ -11,10 +11,10 @@ note() { echo; echo "### $*"; }
 ok()   { echo "  ok   $*"; }
 service_log() { adb logcat -d -s AntiScrolShorts:D | grep -v '^-----' || true; }
 screenshot() { shot=$((shot + 1)); adb exec-out screencap -p > "$OUT/$(printf '%02d' "$shot")-$1.png"; }
-bad()  { echo "  FAIL $*"; failures=$((failures + 1)); screenshot fail; tail -5 "$LOG" | sed 's/^/      page | /'; service_log | grep -v 'looked in' | tail -30 | cut -c1-300 | sed 's/^/      | /'; }
+bad()  { echo "  FAIL $*"; failures=$((failures + 1)); screenshot fail; grep -v "^now" "$LOG" | tail -5 | sed 's/^/      page | /'; service_log | grep -v 'looked in' | tail -30 | cut -c1-300 | sed 's/^/      | /'; }
 start() { : > "$LOG"; adb logcat -c; }
-# By the time on the phone: the reports of two pages may arrive the other way round.
-shown() { grep '^show' "$LOG" | sed -E 's/^show ([^ ]+) t=([0-9]+).*/\2 \1/' | sort -n | tail -1 | cut -d' ' -f2; }
+# The page on screen keeps saying so every second; one that is just being left may say "show" late.
+shown() { grep -E '^(show|now)' "$LOG" | sed -E 's/^[a-z]+ ([^ ]+) t=([0-9]+).*/\2 \1/' | sort -n | tail -1 | cut -d' ' -f2; }
 until_shown() { local _; for _ in $(seq 1 15); do grep -q "^show" "$LOG" && break; sleep 1; done; }
 expect_page() { if [[ $(shown) == "$1" ]]; then ok "$2 ($1)"; else bad "$2: expected $1, got '$(shown)'"; fi; }
 # The guard may be quicker than the page's own report; then its log says that the address was there.
