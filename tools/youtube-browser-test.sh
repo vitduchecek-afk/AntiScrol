@@ -16,7 +16,12 @@ start() { : > "$LOG"; adb logcat -c; }
 shown() { grep '^show' "$LOG" | tail -1 | cut -d' ' -f2; }
 until_shown() { local _; for _ in $(seq 1 15); do grep -q "^show" "$LOG" && break; sleep 1; done; }
 expect_page() { if [[ $(shown) == "$1" ]]; then ok "$2 ($1)"; else bad "$2: expected $1, got '$(shown)'"; fi; }
-expect_seen() { if grep -qF "show $1" "$LOG"; then ok "$2"; else bad "$2: $1 was not shown"; fi; }
+# The guard may be quicker than the page's own report; then its log says that the address was there.
+expect_seen() { # expect_seen <address> <what it means> <what the guard calls it>
+  if grep -qF "show $1" "$LOG"; then ok "$2"
+  elif service_log | grep -qF "$3"; then ok "$2 (closed before it loaded)"
+  else bad "$2: $1 was not shown"; fi
+}
 expect_top()  { local now; now=$(tail -1 "$LOG"); if [[ $now == *" y=0" ]]; then ok "$1"; else bad "$1: '$now'"; fi; }
 expect_low()  { local y; y=$(tail -1 "$LOG" | sed 's/.*y=//'); if (( ${y:-0} > 2500 )); then ok "$1 (y=$y)"; else bad "$1: y=${y:-none}"; fi; }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr 'x' ' ')
@@ -63,8 +68,9 @@ expect_low "it scrolls freely"
 note "Reels opened from a page"
 reels() { home; start; open "https://www.noviny.test/znovu" 7; adb shell input tap $((W / 2)) $((H * 14 / 100)); sleep 7; }
 steady reels; screenshot after-reels
-expect_seen "www.instagram.com/reels/abc/" "Reels opened"
+expect_seen "www.instagram.com/reels/abc/" "Reels opened" "site=instagram.com page=VIDEO"
 expect_page www.noviny.test/znovu "and the browser went back"
+if service_log | grep -q "going back"; then ok "because of the guard"; else bad "the guard did nothing"; fi
 
 for site in www.instagram.com/ x.com/home www.facebook.com/ www.reddit.com/; do
   note "the feed at $site"
@@ -92,13 +98,13 @@ steady linked; screenshot linked
 expect_page www.youtube.com/shorts/one "it plays"
 if service_log | grep -q "going back"; then bad "it was closed"; else ok "it was left alone"; fi
 adb shell input tap $((W / 2)) $((H * 22 / 100)); sleep 5; screenshot next
-expect_seen "www.youtube.com/shorts/two" "the next one opened"
+expect_seen "www.youtube.com/shorts/two" "the next one opened" "site=youtube.com page=VIDEO player=CLOSE_NEXT"
 expect_page www.youtube.com/shorts/one "and was closed"
 
 note "TikTok"
 tiktok() { home; start; open https://www.noviny.test/potom 7; open https://www.tiktok.com/foryou 7; }
 steady tiktok
-expect_seen "www.tiktok.com/foryou" "its feed opened"
+expect_seen "www.tiktok.com/foryou" "its feed opened" "site=tiktok.com page=SHOW"
 if service_log | grep -q "going back"; then ok "and was closed"; else bad "it stayed"; fi
 screenshot tiktok
 if adb logcat -d -b crash | grep -q "$PKG"; then bad crash; adb logcat -d -b crash | tail -40; else ok "no crash"; fi
