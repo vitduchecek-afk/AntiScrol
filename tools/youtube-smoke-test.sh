@@ -102,9 +102,8 @@ SHORT_Y=$((STATUS + $(dp 480)))
 NAV=$(adb shell dumpsys window | grep -oE 'navigationBars.*frame=\[0,[0-9]+\]' | grep -oE '[0-9]+\]$' | head -1 | tr -d ']')
 TAB_Y=$(( ${NAV:-$H} - $(dp 28) ))
 tap() { adb shell input tap "$1" "$2"; }
-to_choices() { swipe 80 20 600; sleep 2; }   # past the headline of our own screen
 ig_tab() { tap $((W * (2 * $1 - 1) / 10)) $TAB_Y; sleep "${2:-3}"; }   # 1 feed, 2 reels, 3 messages, 4 explore, 5 profile
-REELS_Y=$((H * 50 / 100)); FEED_Y=$((H * 60 / 100))   # in our own screen after to_choices
+REELS_Y=$((H * 625 / 1000)); FEED_Y=$((H * 733 / 1000))   # the first two choices in our own screen
 echo "screen ${W}x$H @$DPI, status bar $STATUS, nav bar at ${NAV:-?}"
 
 adb shell settings put global hide_error_dialogs 1
@@ -360,7 +359,7 @@ expect_screen "screen=home" "and was closed"
 
 note "one part switched off"
 adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
-to_choices; screenshot choices; tap $((W / 4)) $REELS_Y; sleep 2; screenshot reels-off
+tap $((W / 4)) $REELS_Y; sleep 2; screenshot reels-off
 expect_log "reels=false" "the switch reached the service"
 APP=$IG; open_feed; ig_tab 2 4
 expect_screen "screen=reels" "the Reels tab works normally"

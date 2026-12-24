@@ -11,18 +11,20 @@ note() { echo; echo "### $*"; }
 ok()   { echo "  ok   $*"; }
 service_log() { adb logcat -d -s AntiScrolShorts:D | grep -v '^-----' || true; }
 screenshot() { shot=$((shot + 1)); adb exec-out screencap -p > "$OUT/$(printf '%02d' "$shot")-$1.png"; }
-bad()  { echo "  FAIL $*"; failures=$((failures + 1)); screenshot fail; tail -5 "$LOG" | sed 's/^/      page | /'; service_log | tail -20 | cut -c1-300 | sed 's/^/      | /'; }
+bad()  { echo "  FAIL $*"; failures=$((failures + 1)); screenshot fail; tail -5 "$LOG" | sed 's/^/      page | /'; service_log | grep -v 'looked in' | tail -30 | cut -c1-300 | sed 's/^/      | /'; }
 start() { : > "$LOG"; adb logcat -c; }
 shown() { grep '^show' "$LOG" | tail -1 | cut -d' ' -f2; }
+until_shown() { local _; for _ in $(seq 1 15); do grep -q "^show" "$LOG" && break; sleep 1; done; }
 expect_page() { if [[ $(shown) == "$1" ]]; then ok "$2 ($1)"; else bad "$2: expected $1, got '$(shown)'"; fi; }
 expect_seen() { if grep -qF "show $1" "$LOG"; then ok "$2"; else bad "$2: $1 was not shown"; fi; }
 expect_top()  { local now; now=$(tail -1 "$LOG"); if [[ $now == *" y=0" ]]; then ok "$1"; else bad "$1: '$now'"; fi; }
 expect_low()  { local y; y=$(tail -1 "$LOG" | sed 's/.*y=//'); if (( ${y:-0} > 2500 )); then ok "$1 (y=$y)"; else bad "$1: y=${y:-none}"; fi; }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr 'x' ' ')
 swipe() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) "${1:-200}"; sleep 0.6; }
-open() { adb shell am start -a android.intent.action.VIEW -d "$1" -p $CHROME > /dev/null; sleep "${2:-5}"; }
-home() { adb shell input keyevent KEYCODE_HOME; sleep 2; }
-other_app() { adb shell am start -a android.settings.SETTINGS > /dev/null; sleep 3; }
+open() { adb shell am start -a android.intent.action.VIEW -d "$1" -p $CHROME > /dev/null; until_shown; sleep "${2:-5}"; }
+# Without old tabs: Chrome on an emulator crashes with more of them.
+home() { adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell pm clear $CHROME > /dev/null; adb shell pm grant $CHROME android.permission.POST_NOTIFICATIONS; sleep 1; }
+other_app() { adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 3; }
 
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$CERTS/key.pem" -out "$CERTS/crt.pem" -days 2 -subj /CN=test 2> /dev/null
 cat "$CERTS/key.pem" "$CERTS/crt.pem" > "$CERTS/both.pem"
@@ -54,13 +56,14 @@ expect_page www.noviny.test/znovu "and the browser went back"
 
 for site in www.instagram.com/ x.com/home www.facebook.com/ www.reddit.com/; do
   note "the feed at $site"
-  home; start; open "https://$site" 7
+  home; start; open "https://$site" 4
   swipe 500; sleep 1
   if service_log | grep -q "back to the top"; then bad "a little scrolling is not fine"; else ok "a little scrolling is fine"; fi
   for _ in 1 2 3 4 5 6 7 8 9; do service_log | grep -q "back to the top" && break; swipe; done
   sleep 6; screenshot feed
   if service_log | grep -q "back to the top"; then ok "it went up"; else bad "it did not go up"; fi
   expect_top "it is at the top"
+  sed "s/^/      page | /" "$LOG"; service_log | grep -E "pulling|up |the top"
 done
 
 note "a profile is not a feed"
@@ -69,7 +72,7 @@ for _ in 1 2 3 4 5 6 7 8 9; do swipe; done; sleep 2
 expect_low "it scrolls freely"
 
 note "a Short from a link in another app"
-other_app; start; open https://www.youtube.com/shorts/one 14; screenshot linked
+home; other_app; start; open https://www.youtube.com/shorts/one 14; screenshot linked
 expect_page www.youtube.com/shorts/one "it plays"
 if service_log | grep -q "going back"; then bad "it was closed"; else ok "it was left alone"; fi
 adb shell input tap $((W / 2)) $((H * 22 / 100)); sleep 5; screenshot next

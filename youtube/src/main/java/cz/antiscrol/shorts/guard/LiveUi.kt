@@ -99,6 +99,18 @@ class LiveUi private constructor(
     fun mainList(): AccessibilityNodeInfo? =
         frame.filter { it.node.isScrollable && it.box.height > window.height / 2 }.maxByOrNull { it.box.area }?.node
 
+    /** The first thing on a web page that is above the screen, in the order of the document. */
+    fun firstAbove(page: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val queue = ArrayDeque(listOf(page))
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_PARTS) {
+            val node = queue.removeFirst()
+            if (node != page && !node.isVisibleToUser && node.childCount == 0) return node
+            for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let { queue.addFirst(it) }
+        }
+        return null
+    }
+
     private fun AccessibilityNodeInfo.label() = (contentDescription ?: text)?.toString().orEmpty()
 
     /** Some tabs mark themselves as selected, others only the icon in them. */
@@ -159,7 +171,8 @@ class LiveUi private constructor(
                 dy = if (told) event.scrollDeltaY else null,
                 from = event.fromIndex,
                 to = event.toIndex,
-                y = if (inBrowser && event.scrollY >= 0) event.scrollY else null,
+                // Browsers report twice: the page where it is, the window around it only how far it moved.
+                y = if (inBrowser && !told && event.scrollY >= 0) event.scrollY else null,
             )
         }
 

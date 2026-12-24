@@ -184,7 +184,7 @@ class ShortsService : AccessibilityService() {
             val move = guard.onScroll(scroll, ui, now())
             debug("scroll $scroll -> $move")
             noteScroll(app, scroll)
-            if (move?.up == true) pull(source ?: ui.mainList(), move, ui)
+            if (move?.up == true) pull(if (app in Guarded.BROWSERS) ui.mainList() ?: source else source ?: ui.mainList(), move, ui)
             else if (move != null) go(move, "scrolled ${scroll.id ?: scroll.parentId}")
             // The player reports a scroll without any movement when it opens.
             if (scroll.dy != 0) lastListScroll = now()
@@ -296,7 +296,8 @@ class ShortsService : AccessibilityService() {
 
     private fun pull(list: AccessibilityNodeInfo?, move: Move, ui: LiveUi) {
         // One page at a time, the way a screen reader does it. Nothing is reloaded.
-        if (list?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) == true) {
+        debug("pulling ${list?.className} ${list?.actionList?.map { it.id }}")
+        if (list != null && up(list)) {
             log("back to the top")
             pulled = list
             pulls = 1
@@ -308,9 +309,31 @@ class ShortsService : AccessibilityService() {
         current?.let(guards::get)?.atTop()
     }
 
+    // EXPERIMENT: which way up works in Chrome
+    private fun up(list: AccessibilityNodeInfo): Boolean {
+        val app = current ?: return false
+        if (app !in Guarded.BROWSERS) return list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        val ui = LiveUi.of(app, windows)
+        val site = guards[app]?.describe().orEmpty()
+        val how = when {
+            "instagram" in site -> "backward"
+            "x.com" in site -> "page up"
+            "facebook" in site -> "show first"
+            else -> "slow"
+        }
+        val done = when (how) {
+            "page up" -> list.performAction(android.R.id.accessibilityActionPageUp)
+            "show first" -> ui?.firstAbove(list)?.performAction(android.R.id.accessibilityActionShowOnScreen) == true
+            "slow" -> pulls % 4 != 0 || list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            else -> list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        }
+        debug("up $how -> $done")
+        return done
+    }
+
     private fun continuePulling() {
         val list = pulled ?: return
-        if (pulls++ < MAX_PULLS && list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+        if (pulls++ < MAX_PULLS && up(list)) {
             main.postDelayed(pullStep, PULL_EVERY_MS)
             return
         }

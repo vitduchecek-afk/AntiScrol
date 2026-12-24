@@ -16,6 +16,10 @@ adb install -r "$1" | tail -1
 adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.guard.ShortsService"
 adb shell settings put secure accessibility_enabled 1
 sleep 20
+# YouTube is the only guarded app here, so its home page is the second choice. Set to "not at all".
+read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr 'x' ' ')
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 5
+adb shell input tap $((W * 5 / 6)) $((H * 733 / 1000)); sleep 2; look choices
 adb shell monkey -p $YT -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; look home
 adb shell input swipe 540 1800 540 700 600; sleep 5; look scrolled
 adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 4

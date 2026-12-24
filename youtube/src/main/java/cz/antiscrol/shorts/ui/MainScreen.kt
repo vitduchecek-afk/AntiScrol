@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -81,10 +84,11 @@ fun MainScreen(
     onSendDiary: () -> Unit,
 ) {
     val colors = LocalPalette.current
+    val top by animateColorAsState(if (status == Status.PAUSED) colors.off else colors.on, tween(350), label = "top")
     Column(Modifier.fillMaxSize().background(colors.page).verticalScroll(rememberScrollState())) {
         when (status) {
             Status.SETUP, Status.STUCK -> Setup(status == Status.STUCK, onOpenAccessibility, onOpenAppInfo)
-            Status.ON, Status.PAUSED -> Home(rules, installed, onRulesChanged, onSendDiary)
+            Status.ON, Status.PAUSED -> Home(top, rules, installed, onRulesChanged, onSendDiary)
         }
         Text(
             "AntiScrol ${BuildConfig.VERSION_NAME}. Bez reklam, bez účtu a bez internetu.",
@@ -93,6 +97,8 @@ fun MainScreen(
             modifier = Modifier.padding(horizontal = EDGE).padding(top = 36.dp, bottom = 28.dp).navigationBarsPadding(),
         )
     }
+    // Keeps the clock readable when the page is scrolled.
+    Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(top))
 }
 
 private val EDGE = 24.dp
@@ -152,9 +158,9 @@ private fun Step(number: Int, text: String) {
 // ---------------------------------------------------------------------- running
 
 @Composable
-private fun Home(rules: Rules, installed: Set<Guarded>, onChange: (Rules) -> Unit, onSendDiary: () -> Unit) {
+private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (Rules) -> Unit, onSendDiary: () -> Unit) {
     val on = rules.enabled
-    Hero(on) { onChange(rules.copy(enabled = it)) }
+    Hero(on, top) { onChange(rules.copy(enabled = it)) }
 
     Column(Modifier.padding(horizontal = EDGE).alpha(if (on) 1f else 0.45f)) {
         Spacer(Modifier.height(26.dp))
@@ -218,9 +224,8 @@ private fun Home(rules: Rules, installed: Set<Guarded>, onChange: (Rules) -> Uni
 
 /** The whole top is the main switch. */
 @Composable
-private fun Hero(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun Hero(on: Boolean, background: Color, onChange: (Boolean) -> Unit) {
     val colors = LocalPalette.current
-    val background by animateColorAsState(if (on) colors.on else colors.off, tween(350), label = "background")
     val ink by animateColorAsState(if (on) colors.inkOn else colors.inkOff, tween(350), label = "ink")
     val spread by animateFloatAsState(if (on) 0f else 1f, tween(450), label = "dots")
     val line = remember { LINES[LocalDate.now().dayOfYear % LINES.size] }
@@ -330,6 +335,7 @@ private val SHAPE = RoundedCornerShape(10.dp)
 private fun ColumnScope.Title(text: String) {
     Spacer(Modifier.height(30.dp))
     Text(text, style = Type.app, color = LocalPalette.current.ink)
+    Spacer(Modifier.height(3.dp))
 }
 
 @Composable

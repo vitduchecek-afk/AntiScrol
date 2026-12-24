@@ -34,7 +34,7 @@ class WebGuard(rules: Rules) : AppGuard {
     override fun onTouch() = Unit
 
     override fun look(ui: Ui, now: Long): Move? {
-        ui.address?.let { address = normal(it) }
+        ui.address?.let(::onAddress)
         val site = site()
         val page = site?.let(::page) ?: Page.OTHER
         if (site == null || !site.closeVideos) {
@@ -67,7 +67,7 @@ class WebGuard(rules: Rules) : AppGuard {
     }
 
     override fun onScroll(scroll: Scroll, ui: Ui, now: Long): Move? {
-        ui.address?.let { address = normal(it) }
+        ui.address?.let(::onAddress)
         val site = site() ?: return null
         val leash = leash(site) ?: return null
         if (!Leash.concerns(scroll, ui.window) || !leash.scrolled(scroll, ui.window)) return null
@@ -79,8 +79,8 @@ class WebGuard(rules: Rules) : AppGuard {
     }
 
     override fun stillThere(ui: Ui): Boolean {
-        val here = ui.address?.let(::normal) ?: address
-        address = here
+        ui.address?.let(::onAddress)
+        val here = address
         val site = site() ?: return false
         return when (page(site)) {
             Page.SHOW -> site.closeVideos
@@ -93,6 +93,14 @@ class WebGuard(rules: Rules) : AppGuard {
     override fun describe() = site().let { "site=${it?.name} page=${it?.let(::page)} player=$verdict" }
 
     // ------------------------------------------------------------------ addresses
+
+    private fun onAddress(shown: String) {
+        val new = normal(shown)
+        // Another page starts at its top.
+        if (new == address) return
+        address = new
+        atTop()
+    }
 
     private fun site(): Site? {
         val host = address?.substringBefore('/') ?: return null

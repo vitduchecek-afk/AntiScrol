@@ -95,6 +95,17 @@ class WebGuardTest {
     }
 
     @Test
+    fun `a browser may tell only the distance and every page starts at its top`() {
+        start()
+        fun move(dy: Int): Move? = guard.onScroll(Scroll(null, null, FULL, 0, dy, -1, -1), FakeUi(), now)
+        see("x.com/home")
+        assertNull(move(4_000))
+        see("x.com/kamarad"); see("x.com/home")
+        assertNull(move(4_000))
+        assertEquals(Move(up = true), move(1_000))
+    }
+
+    @Test
     fun `an address from before is forgotten after leaving the browser`() {
         start()
         see("instagram.com")
