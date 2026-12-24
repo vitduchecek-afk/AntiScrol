@@ -9,7 +9,7 @@ PAGE = """<!doctype html><meta name=viewport content="width=device-width">
 <a href="https://www.instagram.com/reels/abc/">Odkaz</a><button onclick="history.pushState(0,'','two');say('show')">Dalsi</button>
 <h2>%s</h2>%s
 <script>
-const say=w=>fetch('/said?'+encodeURIComponent(w+' '+location.host+location.pathname+' y='+Math.round(scrollY)));
+const say=w=>fetch('/said?'+encodeURIComponent(w+' '+location.host+location.pathname+' t='+Date.now()+' y='+Math.round(scrollY)));
 addEventListener('pageshow',()=>say('show'));addEventListener('popstate',()=>say('show'));
 let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>say('scrolled'),120)});
 </script>"""

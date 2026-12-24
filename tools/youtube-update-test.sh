@@ -15,8 +15,9 @@ key() { # key <name>: prints what ANTISCROL_KEY would hold
 }
 allowed()  { adb shell settings get secure enabled_accessibility_services | grep -q "$SERVICE"; }
 bound()    { adb shell dumpsys accessibility | tr -d '\n' | grep -q "Bound services.*AntiScrol"; }
-installs() { local r; r=$(adb install -r "$1" 2>&1 | tail -1); if [[ $r == *Success* ]]; then ok "$2"; else bad "$2: $r"; fi; }
-refused()  { local r; r=$(adb install -r "$1" 2>&1 | tail -1); if [[ $r == *UPDATE_INCOMPATIBLE* || $r == *signatures\ do\ not\ match* ]]; then ok "$2 (${r:0:120})"; else bad "$2: $r"; fi; }
+try()      { adb install -r "$1" 2>&1 | tr -s '\r\n' '  ' | cut -c1-900; }
+installs() { local r; r=$(try "$1"); if [[ $r == *Success* ]]; then ok "$2"; else bad "$2: $r"; fi; }
+refused()  { local r; r=$(try "$1"); if [[ $r == *UPDATE_INCOMPATIBLE* || $r == *signatures\ do\ not\ match* ]]; then ok "$2 ($(grep -oE "INSTALL_[A-Z_]+" <<< "$r" | head -1))"; else bad "$2: $r"; fi; }
 
 DIR=$(mktemp -d)
 ANTISCROL_KEY=$(key ours) bash tools/youtube-sign.sh "$1/AntiScrol.apk" "$DIR/new.apk" || bad "signing"
