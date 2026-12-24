@@ -24,6 +24,15 @@ swipe() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 3
 open() { adb shell am start -a android.intent.action.VIEW -d "$1" -p $CHROME > /dev/null; until_shown; sleep "${2:-5}"; }
 # Without old tabs: Chrome on an emulator crashes with more of them.
 home() { adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell pm clear $CHROME > /dev/null; adb shell pm grant $CHROME android.permission.POST_NOTIFICATIONS; sleep 1; }
+# Chrome sometimes dies on the emulator by itself. Then the step is done again; when it was the guard
+# who went back, it is not.
+steady() { # steady <function>
+  local n; for n in 1 2 3; do
+    "$1"
+    if service_log | grep -q "going back" || adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity" | grep -q $CHROME; then return; fi
+    echo "  --   Chrome closed itself, attempt $n"; adb logcat -d -b crash | grep -m3 -iE "chrom|signal" | cut -c1-200
+  done
+}
 other_app() { adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 3; }
 
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$CERTS/key.pem" -out "$CERTS/crt.pem" -days 2 -subj /CN=test 2> /dev/null
@@ -43,36 +52,37 @@ adb shell settings put secure accessibility_enabled 1
 sleep 15
 
 note "an ordinary page"
-home; start; open https://www.noviny.test/ 15; screenshot ordinary
+ordinary() { home; start; open https://www.noviny.test/ 10; for _ in 1 2 3 4 5 6 7 8 9; do swipe; done; sleep 2; }
+steady ordinary; screenshot ordinary
 expect_page www.noviny.test/ "it opened"
-for _ in 1 2 3 4 5 6 7 8 9; do swipe; done; sleep 2
 expect_low "it scrolls freely"
 
 note "Reels opened from a page"
-home; start; open "https://www.noviny.test/znovu" 7
-adb shell input tap $((W / 2)) $((H * 14 / 100)); sleep 7; screenshot after-reels
+reels() { home; start; open "https://www.noviny.test/znovu" 7; adb shell input tap $((W / 2)) $((H * 14 / 100)); sleep 7; }
+steady reels; screenshot after-reels
 expect_seen "www.instagram.com/reels/abc/" "Reels opened"
 expect_page www.noviny.test/znovu "and the browser went back"
 
 for site in www.instagram.com/ x.com/home www.facebook.com/ www.reddit.com/; do
   note "the feed at $site"
-  home; start; open "https://$site" 4
-  swipe 500; sleep 1
+  feed() { home; start; open "https://$site" 4; swipe 500; sleep 1; }
+  steady feed
   if service_log | grep -q "back to the top"; then bad "a little scrolling is not fine"; else ok "a little scrolling is fine"; fi
   for _ in 1 2 3 4 5 6 7 8 9; do service_log | grep -q "back to the top" && break; swipe; done
   sleep 6; screenshot feed
   if service_log | grep -q "back to the top"; then ok "it went up"; else bad "it did not go up"; fi
   expect_top "it is at the top"
-  sed "s/^/      page | /" "$LOG"; service_log | grep -E "pulling|up |the top"
+  sed "s/^/      page | /" "$LOG"; service_log | grep -E "up to|the top"
 done
 
 note "a profile is not a feed"
-home; start; open https://www.instagram.com/kamarad/ 7
-for _ in 1 2 3 4 5 6 7 8 9; do swipe; done; sleep 2
+profile() { home; start; open https://www.instagram.com/kamarad/ 7; for _ in 1 2 3 4 5 6 7 8 9; do swipe; done; sleep 2; }
+steady profile
 expect_low "it scrolls freely"
 
 note "a Short from a link in another app"
-home; other_app; start; open https://www.youtube.com/shorts/one 14; screenshot linked
+linked() { home; other_app; start; open https://www.youtube.com/shorts/one 14; }
+steady linked; screenshot linked
 expect_page www.youtube.com/shorts/one "it plays"
 if service_log | grep -q "going back"; then bad "it was closed"; else ok "it was left alone"; fi
 adb shell input tap $((W / 2)) $((H * 22 / 100)); sleep 5; screenshot next
@@ -80,7 +90,8 @@ expect_seen "www.youtube.com/shorts/two" "the next one opened"
 expect_page www.youtube.com/shorts/one "and was closed"
 
 note "TikTok"
-home; start; open https://www.noviny.test/potom 7; open https://www.tiktok.com/foryou 7
+tiktok() { home; start; open https://www.noviny.test/potom 7; open https://www.tiktok.com/foryou 7; }
+steady tiktok
 expect_seen "www.tiktok.com/foryou" "its feed opened"
 if service_log | grep -q "going back"; then ok "and was closed"; else bad "it stayed"; fi
 screenshot tiktok

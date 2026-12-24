@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import cz.antiscrol.shorts.BuildConfig
@@ -63,6 +64,9 @@ class ShortsService : AccessibilityService() {
     // Returning a list to its top
     private var pulled: AccessibilityNodeInfo? = null
     private var pulls = 0
+
+    /** Where the web page is, as it last said. */
+    private var pageAt: Int? = null
     private val pullStep = Runnable { continuePulling() }
 
     // Troubleshooting log
@@ -178,13 +182,14 @@ class ShortsService : AccessibilityService() {
     private fun onScroll(guard: AppGuard, event: AccessibilityEvent) {
         val app = current ?: return
         val ui = LiveUi.of(app, windows)
+        LiveUi.pageAt(event)?.let { pageAt = it }
         if (ui != null && leaving == null && pulled == null) {
             val source = event.source
             val scroll = LiveUi.scroll(event, source, ui.window, inBrowser = app in Guarded.BROWSERS)
             val move = guard.onScroll(scroll, ui, now())
             debug("scroll $scroll -> $move")
             noteScroll(app, scroll)
-            if (move?.up == true) pull(if (app in Guarded.BROWSERS) ui.mainList() ?: source else source ?: ui.mainList(), move, ui)
+            if (move?.up == true) pull(source ?: ui.mainList(), move, ui)
             else if (move != null) go(move, "scrolled ${scroll.id ?: scroll.parentId}")
             // The player reports a scroll without any movement when it opens.
             if (scroll.dy != 0) lastListScroll = now()
@@ -296,12 +301,12 @@ class ShortsService : AccessibilityService() {
 
     private fun pull(list: AccessibilityNodeInfo?, move: Move, ui: LiveUi) {
         // One page at a time, the way a screen reader does it. Nothing is reloaded.
-        debug("pulling ${list?.className} ${list?.actionList?.map { it.id }}")
+        pageAt = null
         if (list != null && up(list)) {
             log("back to the top")
             pulled = list
             pulls = 1
-            main.postDelayed(pullStep, PULL_EVERY_MS)
+            main.postDelayed(pullStep, if (current in Guarded.BROWSERS) JUMP_EVERY_MS else PULL_EVERY_MS)
             return
         }
         log("the list does not go up, pressing ${move.tab}")
@@ -309,32 +314,24 @@ class ShortsService : AccessibilityService() {
         current?.let(guards::get)?.atTop()
     }
 
-    // EXPERIMENT: which way up works in Chrome
     private fun up(list: AccessibilityNodeInfo): Boolean {
-        val app = current ?: return false
-        if (app !in Guarded.BROWSERS) return list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-        val ui = LiveUi.of(app, windows)
-        val site = guards[app]?.describe().orEmpty()
-        val how = when {
-            "instagram" in site -> "backward"
-            "x.com" in site -> "page up"
-            "facebook" in site -> "show first"
-            else -> "slow"
-        }
-        val done = when (how) {
-            "page up" -> list.performAction(android.R.id.accessibilityActionPageUp)
-            "show first" -> ui?.firstAbove(list)?.performAction(android.R.id.accessibilityActionShowOnScreen) == true
-            "slow" -> pulls % 4 != 0 || list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-            else -> list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-        }
-        debug("up $how -> $done")
-        return done
+        val browser = current?.takeIf { it in Guarded.BROWSERS }
+            ?: return list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        // Chrome hardly moves when asked to scroll, but it jumps to anything it should show.
+        val page = LiveUi.of(browser, windows)?.webPage() ?: return false
+        val first = page.firstAbove()
+        debug("up to ${first?.className}, page ${page.node.className}")
+        return first?.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) == true ||
+            page.node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
     }
 
     private fun continuePulling() {
         val list = pulled ?: return
-        if (pulls++ < MAX_PULLS && up(list)) {
-            main.postDelayed(pullStep, PULL_EVERY_MS)
+        // A web page tells where it is. Without that a few jumps have to do.
+        val more = if (current in Guarded.BROWSERS) pageAt != 0 && pulls < MAX_JUMPS else pulls < MAX_PULLS
+        if (more && up(list)) {
+            pulls++
+            main.postDelayed(pullStep, if (current in Guarded.BROWSERS) JUMP_EVERY_MS else PULL_EVERY_MS)
             return
         }
         log("at the top after $pulls×")
@@ -403,6 +400,8 @@ class ShortsService : AccessibilityService() {
         private const val STEP_CHECK_MS = 100L
         private const val PULL_EVERY_MS = 250L
         private const val MAX_PULLS = 16
+        private const val JUMP_EVERY_MS = 500L
+        private const val MAX_JUMPS = 4
         private const val MAX_DUMPS = 25
         private const val DUMP_AFTER_MS = 700L
     }

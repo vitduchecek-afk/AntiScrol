@@ -99,17 +99,26 @@ class LiveUi private constructor(
     fun mainList(): AccessibilityNodeInfo? =
         frame.filter { it.node.isScrollable && it.box.height > window.height / 2 }.maxByOrNull { it.box.area }?.node
 
-    /** The first thing on a web page that is above the screen, in the order of the document. */
-    fun firstAbove(page: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        val queue = ArrayDeque(listOf(page))
-        var visited = 0
-        while (queue.isNotEmpty() && visited++ < MAX_PARTS) {
-            val node = queue.removeFirst()
-            if (node != page && !node.isVisibleToUser && node.childCount == 0) return node
-            for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let { queue.addFirst(it) }
+    /** The web page in a browser. */
+    class Page(val node: AccessibilityNodeInfo) {
+        /** The first thing in the document that has been scrolled away upwards. */
+        fun firstAbove(): AccessibilityNodeInfo? {
+            val top = node.box().top
+            val queue = ArrayDeque(listOf(node))
+            var visited = 0
+            while (queue.isNotEmpty() && visited++ < MAX_PARTS) {
+                val next = queue.removeFirst()
+                if (next.childCount == 0 && !next.isVisibleToUser && next.realTop() < top) return next
+                for (i in next.childCount - 1 downTo 0) next.getChild(i)?.let { queue.addFirst(it) }
+            }
+            return null
         }
-        return null
+
+        /** Chrome cuts the box to the screen and gives the real one separately. */
+        private fun AccessibilityNodeInfo.realTop() = extras.getInt("AccessibilityNodeInfo.unclippedTop", box().top)
     }
+
+    fun webPage(): Page? = (frame.firstOrNull { it.node.className?.endsWith("WebView") == true }?.node ?: mainList())?.let(::Page)
 
     private fun AccessibilityNodeInfo.label() = (contentDescription ?: text)?.toString().orEmpty()
 
@@ -160,9 +169,15 @@ class LiveUi private constructor(
             return LiveUi(app, root, box)
         }
 
+        private fun told(event: AccessibilityEvent) =
+            Build.VERSION.SDK_INT >= 28 && !(event.scrollDeltaX == -1 && event.scrollDeltaY == -1)
+
+        /** Browsers report twice: the page where it is, the window around it only how far it moved. */
+        fun pageAt(event: AccessibilityEvent): Int? = if (!told(event) && event.scrollY >= 0) event.scrollY else null
+
         /** @param window used when the app does not say what has been scrolled */
         fun scroll(event: AccessibilityEvent, source: AccessibilityNodeInfo?, window: Box, inBrowser: Boolean): Scroll {
-            val told = Build.VERSION.SDK_INT >= 28 && !(event.scrollDeltaX == -1 && event.scrollDeltaY == -1)
+            val told = told(event)
             return Scroll(
                 id = source?.name(),
                 parentId = source?.parent?.name(),
@@ -171,8 +186,7 @@ class LiveUi private constructor(
                 dy = if (told) event.scrollDeltaY else null,
                 from = event.fromIndex,
                 to = event.toIndex,
-                // Browsers report twice: the page where it is, the window around it only how far it moved.
-                y = if (inBrowser && !told && event.scrollY >= 0) event.scrollY else null,
+                y = if (inBrowser) pageAt(event) else null,
             )
         }
 
