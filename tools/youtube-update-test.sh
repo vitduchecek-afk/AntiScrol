@@ -14,7 +14,8 @@ key() { # key <name>: prints what ANTISCROL_KEY would hold
   echo "test-$1:$(base64 -w0 "$DIR/$1.p12")"
 }
 allowed()  { adb shell settings get secure enabled_accessibility_services | grep -q "$SERVICE"; }
-bound()    { adb shell dumpsys accessibility | tr -d '\n' | grep -q "Bound services.*AntiScrol"; }
+# Android itself keeps the service connected.
+bound()    { local s; s=$(adb shell dumpsys activity services $PKG); grep -q "ServiceRecord{.*ShortsService" <<< "$s" && grep -q "app=ProcessRecord{" <<< "$s"; }
 try()      { adb install -r "$1" 2>&1 | tr -s '\r\n' '  ' | cut -c1-900; }
 installs() { local r; r=$(try "$1"); if [[ $r == *Success* ]]; then ok "$2"; else bad "$2: $r"; fi; }
 refused()  { local r; r=$(try "$1"); if [[ $r == *UPDATE_INCOMPATIBLE* || $r == *signatures\ do\ not\ match* ]]; then ok "$2 ($(grep -oE "INSTALL_[A-Z_]+" <<< "$r" | head -1))"; else bad "$2: $r"; fi; }
@@ -28,10 +29,11 @@ echo "### Android $(adb shell getprop ro.build.version.release)"
 sleep 5
 installs "$DIR/1.0.0.apk" "version 1.0.0, signed with the public key"
 sleep 3; adb shell settings put secure enabled_accessibility_services "$SERVICE"; adb shell settings put secure accessibility_enabled 1; sleep 3
+if bound; then ok "the service runs"; else bad "the service does not run"; adb shell dumpsys activity services $PKG | head -20; fi
 installs "$DIR/new.apk" "the new version installs over it"
 sleep 5
 if allowed; then ok "the permission stays"; else bad "the permission is gone"; fi
-if bound; then ok "and the service runs"; else bad "the service does not run"; fi
+if bound; then ok "and the service runs"; else bad "the service does not run"; adb shell dumpsys activity services $PKG | head -20; fi
 refused "$1/AntiScrol.apk" "an update signed with the public key is refused"
 refused "$DIR/evil.apk" "so is one with a key somebody else derived from the public one"
 installs "$DIR/new.apk" "the next update with our key is fine"
