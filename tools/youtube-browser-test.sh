@@ -72,7 +72,7 @@ expect_seen "www.instagram.com/reels/abc/" "Reels opened" "site=instagram.com pa
 expect_page www.noviny.test/znovu "and the browser went back"
 if service_log | grep -q "going back"; then ok "because of the guard"; else bad "the guard did nothing"; fi
 
-for site in www.instagram.com/ x.com/home www.facebook.com/ www.reddit.com/; do
+for site in www.instagram.com/ x.com/home www.facebook.com/ www.linkedin.com/feed/ cz.pinterest.com/; do
   note "the feed at $site"
   feed() {
     home; start; open "https://$site" 4; swipe 500; sleep 1

@@ -18,12 +18,16 @@ import androidx.recyclerview.widget.RecyclerView
 
 /**
  * Like Facebook: tabs on top that say "Home, tab 1 of 4", a tab of videos and a player described
- * as "Reel". Like X: tabs at the bottom that hide while scrolling down. Nothing here has a view id.
+ * as "Reel". Like X and LinkedIn: tabs at the bottom that hide while scrolling down. Nothing here has a view id.
  */
 class FakeActivity : Activity() {
     private val isFacebook by lazy { packageName == "com.facebook.katana" }
     private val names by lazy {
-        if (isFacebook) listOf("Home", "Reels", "Friends", "Menu") else listOf("Home", "Search", "Notifications", "Messages")
+        when {
+            isFacebook -> listOf("Home", "Reels", "Friends", "Menu")
+            packageName == "com.linkedin.android" -> listOf("Home", "Video", "My Network", "Jobs")
+            else -> listOf("Home", "Search", "Notifications", "Messages")
+        }
     }
     private val lists = mutableListOf<View>()
     private lateinit var bar: LinearLayout
@@ -36,7 +40,7 @@ class FakeActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this).apply { fitsSystemWindows = true }
         for (name in names) {
-            val view = if (name == "Reels") pager("Reels") else list(name)
+            val view = if (name == "Reels" || name == "Video") pager(name) else list(name)
             lists += view
             root.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { if (isFacebook) topMargin = dp(56) })
         }

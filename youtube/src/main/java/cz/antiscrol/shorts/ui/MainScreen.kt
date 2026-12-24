@@ -193,13 +193,30 @@ private fun Home(top: Color, rules: Rules, installed: Set<Guarded>, onChange: (R
             Title(Guarded.THREADS.title)
             Posts("Příspěvky", rules.threadsFeed, on) { onChange(rules.copy(threadsFeed = it)) }
         }
-        if (Guarded.REDDIT in installed) {
-            Title(Guarded.REDDIT.title)
-            Posts("Příspěvky", rules.redditFeed, on) { onChange(rules.copy(redditFeed = it)) }
-        }
         if (Guarded.SNAPCHAT in installed) {
             Title(Guarded.SNAPCHAT.title)
             Videos("Spotlight", rules.spotlight, on) { onChange(rules.copy(spotlight = it)) }
+        }
+        if (Guarded.LINKEDIN in installed) {
+            Title(Guarded.LINKEDIN.title)
+            Videos("Záložka Video", rules.linkedinVideos, on) { onChange(rules.copy(linkedinVideos = it)) }
+            Posts("Příspěvky", rules.linkedinFeed, on) { onChange(rules.copy(linkedinFeed = it)) }
+        }
+        if (Guarded.PINTEREST in installed) {
+            Title(Guarded.PINTEREST.title)
+            Posts("Domovská stránka", rules.pinterestFeed, on) { onChange(rules.copy(pinterestFeed = it)) }
+        }
+        if (Guarded.BLUESKY in installed) {
+            Title(Guarded.BLUESKY.title)
+            Posts("Příspěvky", rules.blueskyFeed, on) { onChange(rules.copy(blueskyFeed = it)) }
+        }
+        if (Guarded.TUMBLR in installed) {
+            Title(Guarded.TUMBLR.title)
+            Posts("Příspěvky", rules.tumblrFeed, on) { onChange(rules.copy(tumblrFeed = it)) }
+        }
+        if (Guarded.NINEGAG in installed) {
+            Title(Guarded.NINEGAG.title)
+            Posts("Příspěvky", rules.ninegagFeed, on) { onChange(rules.copy(ninegagFeed = it)) }
         }
 
         Title("Prohlížeč")

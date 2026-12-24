@@ -24,8 +24,13 @@ data class Rules(
     val facebookFeed: Feed = Feed.SHORT,
     val xFeed: Feed = Feed.SHORT,
     val threadsFeed: Feed = Feed.SHORT,
-    val redditFeed: Feed = Feed.SHORT,
     val spotlight: Boolean = true,
+    val linkedinVideos: Boolean = true,
+    val linkedinFeed: Feed = Feed.SHORT,
+    val pinterestFeed: Feed = Feed.SHORT,
+    val blueskyFeed: Feed = Feed.SHORT,
+    val tumblrFeed: Feed = Feed.SHORT,
+    val ninegagFeed: Feed = Feed.SHORT,
     /** The same rules for the same sites in a browser, and TikTok there. */
     val web: Boolean = true,
 )

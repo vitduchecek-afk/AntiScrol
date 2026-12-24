@@ -17,6 +17,7 @@ on:
       - '.github/workflows/youtube.yml'
   workflow_dispatch:
 
+# Actions are pinned to exact commits: a tag could be moved to different code.
 permissions:
   contents: read
 
@@ -29,18 +30,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: ''
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Unit tests and APKs
         run: |
@@ -52,21 +53,27 @@ jobs:
           cp youtube-fake/build/outputs/apk/debug/youtube-fake-debug.apk apk/fake-youtube.apk
           cp instagram-fake/build/outputs/apk/debug/instagram-fake-debug.apk apk/fake-instagram.apk
           cp social-fake/build/outputs/apk/facebook/debug/social-fake-facebook-debug.apk apk/fake-facebook.apk
+          cp social-fake/build/outputs/apk/linkedin/debug/social-fake-linkedin-debug.apk apk/fake-linkedin.apk
           cp social-fake/build/outputs/apk/x/debug/social-fake-x-debug.apk apk/fake-x.apk
           ls -l apk
 
-      - name: The app must not be able to reach the internet
+      # No internet, nothing a debugger could join, nothing open to other apps but the icon and what only the system may use.
+      - name: What the app may do
         run: |
           AAPT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
-          "$AAPT" dump permissions apk/AntiScrol.apk
-          ! "$AAPT" dump permissions apk/AntiScrol.apk | grep -q INTERNET
+          "$AAPT" dump permissions apk/AntiScrol.apk | tee permissions.txt
+          [ "$(grep -c '^uses-permission' permissions.txt)" = 1 ]
+          grep -q "^uses-permission: name='cz.antiscrol.shorts.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'" permissions.txt
+          ! "$AAPT" dump badging apk/AntiScrol.apk | grep -q application-debuggable
+          "$AAPT" dump xmltree --file AndroidManifest.xml apk/AntiScrol.apk > manifest.txt
+          python3 tools/youtube-exported.py manifest.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: AntiScrol-official-apps-apk
           path: apk/AntiScrol.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-apks
           path: apk
@@ -81,9 +88,9 @@ jobs:
       matrix:
         part: [youtube, instagram, social, switches, restart-a, restart-b, restart-c]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: test-apks
           path: apk
@@ -95,7 +102,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # The plain image: it has no YouTube, so the stand-in can take its name. Instagram neither.
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
@@ -107,7 +114,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/youtube-smoke-test.sh apk ${{ matrix.part }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: smoke-screenshots-${{ matrix.part }}
@@ -118,20 +125,60 @@ jobs:
         if: always()
         run: pip install -q pillow && python3 tools/contact-sheet.py smoke-out
 
+  # Can somebody else's file pass for an update?
+  update:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: test-apks
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/youtube-update-test.sh apk
+
   # A version from youtube/version.txt that has not been released yet goes out once the tests pass
   # and the commit says so: its message starts with "Release".
   release:
-    needs: [smoke, browser]
+    needs: [smoke, browser, update]
     if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: AntiScrol-official-apps-apk
+
+      # Only this step sees the private key, and this job runs nothing made by third parties.
+      - name: Sign
+        env:
+          ANTISCROL_KEY: ${{ secrets.ANTISCROL_KEY }}
+        run: |
+          mv AntiScrol.apk unsigned.apk
+          bash tools/youtube-sign.sh unsigned.apk AntiScrol.apk | tee certs.txt
+          grep -qi "SHA-256 digest: $(tr -d '[:space:]' < keystore/antiscrol-release.sha256)" certs.txt
 
       - name: Release
         env:
@@ -139,16 +186,14 @@ jobs:
         run: |
           TAG="v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
-          cat > notes.md <<'NOTES'
-          Udělá za scrollováním tečku. Instagram, YouTube, Facebook a další používáš dál v jejich oficiálních aplikacích a AntiScrol tě jen vrátí, když se začneš propadat.
+          cat > notes.md <<NOTES
+          - Nově LinkedIn (příspěvky a záložka Video), Pinterest, Bluesky, Tumblr a 9GAG.
+          - Bezpečnější aktualizace: od této verze je AntiScrol podepsaný soukromým klíčem, takže falešnou aktualizaci Android 9 a novější odmítne.
+          - Reddit se už nehlídá.
 
-          - Příspěvky na Instagramu, Facebooku, X, Threads, Redditu i YouTube: volně, jen kousek, nebo vůbec.
-          - Reels, Shorts a Spotlight se hned zavřou. Video z odkazu se přehraje, ale jen to jedno.
-          - Totéž platí v prohlížeči, kde se navíc hlídá TikTok.
-          - Nový vzhled.
+          Stáhni \`AntiScrol.apk\` a nainstaluj přes starou verzi, povolení zůstane.
 
-          Stáhni `AntiScrol.apk`. Nainstaluje se jako aktualizace AntiScrol Plus i AntiScrol Shorts a povolení zůstane.
-          Starší AntiScrol s vlastním oknem Instagramu (0.3.0) je samostatná aplikace, můžeš ji odinstalovat.
+          Otisk souboru (SHA-256): \`$(sha256sum AntiScrol.apk | cut -d' ' -f1)\`
 
           Neoficiální aplikace, s uvedenými službami není nijak spojená.
           NOTES
@@ -161,9 +206,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: test-apks
           path: apk
@@ -174,7 +219,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
@@ -197,9 +242,9 @@ jobs:
     timeout-minutes: 20
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: test-apks
           path: apk
@@ -210,7 +255,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64

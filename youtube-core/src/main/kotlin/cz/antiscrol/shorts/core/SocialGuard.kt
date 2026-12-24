@@ -73,6 +73,10 @@ class SocialGuard(
         fun snapchat(rules: Rules) =
             SocialGuard(closeVideos = rules.spotlight, feed = Feed.FREE, playerIds = listOf("spotlight_container"))
 
+        /** Videos have a tab of their own there. */
+        fun linkedin(rules: Rules) =
+            SocialGuard(closeVideos = rules.linkedinVideos, feed = rules.linkedinFeed, videoTabs = listOf("Video", "Videa"))
+
         fun onlyFeed(feed: Feed) = SocialGuard(closeVideos = false, feed = feed)
     }
 }

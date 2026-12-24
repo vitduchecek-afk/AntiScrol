@@ -10,8 +10,12 @@
         <package android:name="com.twitter.android" />
         <package android:name="com.x.android" />
         <package android:name="com.instagram.barcelona" />
-        <package android:name="com.reddit.frontpage" />
         <package android:name="com.snapchat.android" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.pinterest" />
+        <package android:name="xyz.blueskyweb.app" />
+        <package android:name="com.tumblr" />
+        <package android:name="com.ninegag.android.app" />
         <package android:name="com.android.chrome" />
         <package android:name="com.chrome.beta" />
         <package android:name="com.microsoft.emmx" />
@@ -42,7 +46,8 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -1,4 +1,4 @@
-// Test stand-ins for Facebook and X, for emulators only: the package names and the descriptions of
+// Test stand-ins for Facebook, X and LinkedIn, for emulators only: the package names and the descriptions of
 // tabs, no view ids, made-up content. They are never released.
 plugins {
     alias(libs.plugins.android.application)
@@ -19,6 +19,7 @@ android {
     flavorDimensions += "app"
     productFlavors {
         create("facebook") { applicationId = "com.facebook.katana" }
+        create("linkedin") { applicationId = "com.linkedin.android" }
         create("x") { applicationId = "com.twitter.android" }
     }
 

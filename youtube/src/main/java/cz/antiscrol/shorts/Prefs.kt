@@ -23,8 +23,13 @@ class Prefs(context: Context) {
                 facebookFeed = feed("facebookFeed", facebookFeed),
                 xFeed = feed("xFeed", xFeed),
                 threadsFeed = feed("threadsFeed", threadsFeed),
-                redditFeed = feed("redditFeed", redditFeed),
                 spotlight = flag("spotlight", spotlight),
+                linkedinVideos = flag("linkedinVideos", linkedinVideos),
+                linkedinFeed = feed("linkedinFeed", linkedinFeed),
+                pinterestFeed = feed("pinterestFeed", pinterestFeed),
+                blueskyFeed = feed("blueskyFeed", blueskyFeed),
+                tumblrFeed = feed("tumblrFeed", tumblrFeed),
+                ninegagFeed = feed("ninegagFeed", ninegagFeed),
                 web = flag("web", web),
             )
         }
@@ -39,8 +44,13 @@ class Prefs(context: Context) {
             .putString("facebookFeed", value.facebookFeed.name)
             .putString("xFeed", value.xFeed.name)
             .putString("threadsFeed", value.threadsFeed.name)
-            .putString("redditFeed", value.redditFeed.name)
             .putBoolean("spotlight", value.spotlight)
+            .putBoolean("linkedinVideos", value.linkedinVideos)
+            .putString("linkedinFeed", value.linkedinFeed.name)
+            .putString("pinterestFeed", value.pinterestFeed.name)
+            .putString("blueskyFeed", value.blueskyFeed.name)
+            .putString("tumblrFeed", value.tumblrFeed.name)
+            .putString("ninegagFeed", value.ninegagFeed.name)
             .putBoolean("web", value.web)
             .apply()
 

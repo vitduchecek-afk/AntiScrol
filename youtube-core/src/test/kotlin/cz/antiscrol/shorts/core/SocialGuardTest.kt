@@ -131,6 +131,23 @@ class SocialGuardTest {
         assertEquals(up, guard.scroll(facebook(0), 900))
     }
 
+    // ------------------------------------------------------------------ LinkedIn
+
+    private fun linkedin(selected: Int) = FakeUi(tabs = tabs(selected, "Home", "Video", "My Network", "Notifications", "Jobs"))
+
+    @Test
+    fun `LinkedIn's posts and its Video tab have a choice each`() {
+        val guard = SocialGuard.linkedin(Rules(linkedinFeed = Feed.LOCKED)).start()
+        assertNull(guard.see(linkedin(0)))
+        assertEquals(up, guard.scroll(linkedin(0), 900))
+        assertEquals(Move(tab = Move.FIRST_TAB), guard.see(linkedin(1)))
+        assertNull(guard.see(linkedin(2)))
+        assertNull(guard.scroll(linkedin(2), 9_000))
+        val videos = SocialGuard.linkedin(Rules(linkedinVideos = false)).start()
+        assertNull(videos.see(linkedin(1)))
+        assertNull("videos allowed", videos.scroll(linkedin(1), 9_000))
+    }
+
     // ------------------------------------------------------------------ Snapchat, YouTube
 
     @Test

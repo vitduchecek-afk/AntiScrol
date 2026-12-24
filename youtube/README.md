@@ -8,7 +8,9 @@ Jen tě vrátí, když se začneš propadat.
 | Instagram | Reels, příspěvky pod stories, Objevovat |
 | YouTube | Shorts, domovská stránka |
 | Facebook | Reels, příspěvky |
-| X, Threads, Reddit | příspěvky |
+| X, Threads, Bluesky, Tumblr, 9GAG | příspěvky |
+| LinkedIn | záložka Video, příspěvky |
+| Pinterest | domovská stránka |
 | Snapchat | Spotlight |
 | Prohlížeč | tytéž weby a k nim TikTok |
 
@@ -49,5 +51,13 @@ Písma Yrsa a Familjen Grotesk mají licenci SIL Open Font License (`src/main/as
 ## Vydání
 Zvyš číslo ve `youtube/version.txt` a nahraj změnu, jejíž popis začíná slovem „Release“. Když projdou testy, GitHub Actions vytvoří vydání `v…` označené jako
 „latest“, na které vede odkaz ke stažení z webu.
+
+## Bezpečnost
+- **Podpis:** vydané verze podepisuje `tools/youtube-sign.sh` soukromým klíčem z tajné hodnoty `ANTISCROL_KEY` na GitHubu
+  (`heslo:base64 úložiště`). V repozitáři je jen jeho otisk `keystore/antiscrol-release.sha256`. Zálohu klíče má vlastník.
+- Klíč `keystore/antiscrol-test.jks` je veřejný, slouží jen testům. Byly jím podepsané verze do 1.0.0. Android 9 a novější
+  po aktualizaci na 1.1.0 nic podepsaného jen jím nepřijme (`tools/youtube-update-test.sh`), Android 8 výměnu klíče nezná.
+- Každé sestavení ověří, že aplikace nemá jiná oprávnění, nejde ladit a neotvírá se jiným aplikacím.
+- Použité GitHub Actions jsou připnuté na přesnou verzi kódu.
 
 Neoficiální aplikace, s uvedenými službami není nijak spojená.

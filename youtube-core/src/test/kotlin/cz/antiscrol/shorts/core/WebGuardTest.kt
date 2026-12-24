@@ -95,6 +95,18 @@ class WebGuardTest {
     }
 
     @Test
+    fun `the feeds of the other sites`() {
+        for (page in listOf("www.linkedin.com/feed/", "cz.pinterest.com", "pinterest.co.uk", "www.pinterest.com/", "bsky.app", "www.tumblr.com/dashboard", "9gag.com/trending", "threads.net")) {
+            guard = WebGuard(Rules()); start(); see(page)
+            assertEquals(page, Move(up = true), scroll(null, 9_000))
+        }
+        for (page in listOf("linkedin.com/in/kamarad", "linkedin.com/feed/update/urn:li:activity:1", "cz.pinterest.com/pin/1", "notpinterest.com", "pinterest.com.zly.cz", "bsky.app/profile/kamarad", "9gag.com/gag/1", "reddit.com")) {
+            guard = WebGuard(Rules()); start(); see(page)
+            assertNull(page, scroll(null, 9_000))
+        }
+    }
+
+    @Test
     fun `a browser may tell only the distance and every page starts at its top`() {
         start()
         fun move(dy: Int): Move? = guard.onScroll(Scroll(null, null, FULL, 0, dy, -1, -1), FakeUi(), now)

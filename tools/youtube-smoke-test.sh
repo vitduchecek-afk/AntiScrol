@@ -12,7 +12,7 @@ set -u
 
 RELEASE_APK=$1/AntiScrol.apk
 DEBUG_APK=$1/debug.apk
-FAKES=("$1/fake-youtube.apk" "$1/fake-instagram.apk" "$1/fake-facebook.apk" "$1/fake-x.apk")
+FAKES=("$1/fake-youtube.apk" "$1/fake-instagram.apk" "$1/fake-facebook.apk" "$1/fake-x.apk" "$1/fake-linkedin.apk")
 PART=$2   # the parts are independent, CI runs them side by side
 PKG=cz.antiscrol.shorts
 SERVICE=$PKG/$PKG.guard.ShortsService
@@ -20,6 +20,7 @@ YT=com.google.android.youtube
 IG=com.instagram.android
 FB=com.facebook.katana
 X=com.twitter.android
+LI=com.linkedin.android
 APP=$YT   # the app the helpers below work with
 OUT=smoke-out
 mkdir -p "$OUT"
@@ -90,7 +91,7 @@ disable_service() { adb shell settings delete secure enabled_accessibility_servi
 open_feed()  { adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am force-stop $APP; clear_log; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 4; }
 other_app()  { adb shell am start -a android.intent.action.DIAL > /dev/null; sleep 3; }
 send_link()  { fake "--ez short true --ez reel true"; sleep "${1:-3}"; }
-fake()       { local a=fakeyoutube; [[ $APP == "$IG" ]] && a=fakeinstagram; [[ $APP == "$FB" || $APP == "$X" ]] && a=fakesocial; adb shell am start -n $APP/cz.antiscrol.$a.FakeActivity $1 > /dev/null; sleep 1; }
+fake()       { local a=fakeyoutube; [[ $APP == "$IG" ]] && a=fakeinstagram; [[ $APP == "$FB" || $APP == "$X" || $APP == "$LI" ]] && a=fakesocial; adb shell am start -n $APP/cz.antiscrol.$a.FakeActivity $1 > /dev/null; sleep 1; }
 return_to_app() { adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
 open_link()  { adb shell am force-stop $APP; other_app; clear_log; send_link; }
 
@@ -344,6 +345,21 @@ clear_log; for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
 expect_no_log "back to the top" "its replies scroll freely"
 expect_in_front "after a post"
 expect_no_crash "X"
+
+note "LinkedIn"
+APP=$LI; open_feed; clear_log; screenshot linkedin
+tap $((W * 3 / 8)) $TAB_Y; sleep 3
+expect_seen "screen=Video" "the Video tab opened"
+expect_screen "screen=Home" "and went back home"
+clear_log; until_pulled
+sleep 4; expect_at_top Home
+swipe 30 60; sleep 2; tap $((W * 5 / 8)) $TAB_Y; sleep 2; clear_log
+for _ in 1 2 3 4 5 6; do swipe 80 30 200; sleep 0.4; done; sleep 2
+expect_no_log "back to the top" "another tab scrolls freely"
+expect_in_front "after another tab"
+expect_no_crash "LinkedIn"
+adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3
+for _ in 1 2 3; do swipe 80 25; done; sleep 2; screenshot settings-end; swipe 25 60 600; sleep 2; screenshot settings-linkedin
 
 fi
 if [[ $PART == switches ]]; then # ------------------------------------------------------------

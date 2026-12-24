@@ -24,7 +24,7 @@ android {
     }
 
     signingConfigs {
-        // The same committed test key as AntiScrol, see app/build.gradle.kts. Not a secret.
+        // A public key, for tests only. Released versions get the private one in tools/youtube-sign.sh.
         create("shared") {
             storeFile = rootProject.file("keystore/antiscrol-test.jks")
             storePassword = "antiscrol"

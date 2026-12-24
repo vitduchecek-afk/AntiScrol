@@ -15,8 +15,12 @@ enum class Guarded(val title: String, vararg val packages: String) {
     FACEBOOK("Facebook", "com.facebook.katana"),
     X("X", "com.twitter.android", "com.x.android"),
     THREADS("Threads", "com.instagram.barcelona"),
-    REDDIT("Reddit", "com.reddit.frontpage"),
     SNAPCHAT("Snapchat", "com.snapchat.android"),
+    LINKEDIN("LinkedIn", "com.linkedin.android"),
+    PINTEREST("Pinterest", "com.pinterest"),
+    BLUESKY("Bluesky", "xyz.blueskyweb.app"),
+    TUMBLR("Tumblr", "com.tumblr"),
+    NINEGAG("9GAG", "com.ninegag.android.app"),
     ;
 
     /** Null when nothing in the app is limited. */
@@ -27,8 +31,12 @@ enum class Guarded(val title: String, vararg val packages: String) {
         FACEBOOK -> SocialGuard.facebook(rules).takeIf { rules.facebookReels || rules.facebookFeed != Feed.FREE }
         X -> onlyFeed(rules.xFeed)
         THREADS -> onlyFeed(rules.threadsFeed)
-        REDDIT -> onlyFeed(rules.redditFeed)
         SNAPCHAT -> SocialGuard.snapchat(rules).takeIf { rules.spotlight }
+        LINKEDIN -> SocialGuard.linkedin(rules).takeIf { rules.linkedinVideos || rules.linkedinFeed != Feed.FREE }
+        PINTEREST -> onlyFeed(rules.pinterestFeed)
+        BLUESKY -> onlyFeed(rules.blueskyFeed)
+        TUMBLR -> onlyFeed(rules.tumblrFeed)
+        NINEGAG -> onlyFeed(rules.ninegagFeed)
     }
 
     private fun onlyFeed(feed: Feed) = if (feed == Feed.FREE) null else SocialGuard.onlyFeed(feed)

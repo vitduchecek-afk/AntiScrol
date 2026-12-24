@@ -9,7 +9,13 @@ class WebGuard(rules: Rules) : AppGuard {
     /** What a page is. [SHOW] is endless videos and nothing else, so it is closed even from a link. */
     private enum class Page { VIDEO, SHOW, FEED, EXPLORE, OTHER }
 
-    private class Site(val name: String, val feed: Leash, val explore: Leash, val closeVideos: Boolean, val page: (String) -> Page)
+    private class Site(
+        val name: String,
+        val feed: Leash = Leash(Feed.FREE),
+        val explore: Leash = Leash(Feed.FREE),
+        val closeVideos: Boolean = false,
+        val page: (String) -> Page,
+    )
 
     private val sites = SITES.map { it(rules) }
     private val player = ShortsGuard()
@@ -118,6 +124,8 @@ class WebGuard(rules: Rules) : AppGuard {
     companion object {
         private const val NO_LINK_MS = 4_000L
         private val PREFIXES = listOf("www.", "m.", "mobile.", "web.", "old.", "new.", "vm.")
+        /** It has an address for every country: cz.pinterest.com, pinterest.co.uk. */
+        private val PINTEREST = Regex("([a-z]{2}\\.)?pinterest\\.(com|[a-z]{2}|com?\\.[a-z]{2})")
         private val SAME = mapOf("twitter.com" to "x.com", "threads.net" to "threads.com", "youtu.be" to "youtube.com")
 
         /** "https://www.Instagram.com/reels/?hl=cs" becomes "instagram.com/reels". */
@@ -125,7 +133,7 @@ class WebGuard(rules: Rules) : AppGuard {
             val plain = address.trim().substringAfter("://").substringBefore('?').substringBefore('#').trimEnd('/')
             var host = plain.substringBefore('/').substringBefore(':').lowercase()
             PREFIXES.firstOrNull(host::startsWith)?.let { host = host.removePrefix(it) }
-            host = SAME[host] ?: host
+            host = SAME[host] ?: if (PINTEREST.matches(host)) "pinterest.com" else host
             return if ('/' in plain) host + "/" + plain.substringAfter('/') else host
         }
 
@@ -143,12 +151,12 @@ class WebGuard(rules: Rules) : AppGuard {
                 }
             },
             { r ->
-                Site("youtube.com", Leash(r.youtubeFeed), Leash(Feed.FREE), r.shorts) { path ->
+                Site("youtube.com", Leash(r.youtubeFeed), closeVideos = r.shorts) { path ->
                     if (under(path, "/shorts")) Page.VIDEO else if (path == "/") Page.FEED else Page.OTHER
                 }
             },
             { r ->
-                Site("facebook.com", Leash(r.facebookFeed), Leash(Feed.FREE), r.facebookReels) { path ->
+                Site("facebook.com", Leash(r.facebookFeed), closeVideos = r.facebookReels) { path ->
                     when {
                         under(path, "/reel", "/reels") -> Page.VIDEO
                         path == "/" || path == "/home.php" -> Page.FEED
@@ -156,16 +164,21 @@ class WebGuard(rules: Rules) : AppGuard {
                     }
                 }
             },
-            { r -> Site("x.com", Leash(r.xFeed), Leash(Feed.FREE), false) { if (it == "/" || it == "/home") Page.FEED else Page.OTHER } },
-            { r -> Site("threads.com", Leash(r.threadsFeed), Leash(Feed.FREE), false) { if (it == "/" || it == "/for_you") Page.FEED else Page.OTHER } },
+            { r -> Site("x.com", Leash(r.xFeed)) { if (it == "/" || it == "/home") Page.FEED else Page.OTHER } },
+            { r -> Site("threads.com", Leash(r.threadsFeed)) { if (it == "/" || it == "/for_you") Page.FEED else Page.OTHER } },
+            // A single post is at /feed/update/…
+            { r -> Site("linkedin.com", Leash(r.linkedinFeed)) { if (it == "/" || it == "/feed") Page.FEED else Page.OTHER } },
+            { r -> Site("pinterest.com", Leash(r.pinterestFeed)) { if (it == "/" || it == "/homefeed") Page.FEED else Page.OTHER } },
+            { r -> Site("bsky.app", Leash(r.blueskyFeed)) { if (it == "/") Page.FEED else Page.OTHER } },
+            { r -> Site("tumblr.com", Leash(r.tumblrFeed)) { if (it == "/" || under(it, "/dashboard", "/explore")) Page.FEED else Page.OTHER } },
             { r ->
-                Site("reddit.com", Leash(r.redditFeed), Leash(Feed.FREE), false) { path ->
-                    if (path == "/" || under(path, "/r/popular", "/r/all", "/best", "/hot", "/new")) Page.FEED else Page.OTHER
+                Site("9gag.com", Leash(r.ninegagFeed)) { path ->
+                    if (path == "/" || under(path, "/home", "/hot", "/trending", "/fresh", "/top", "/shuffle")) Page.FEED else Page.OTHER
                 }
             },
-            { r -> Site("snapchat.com", Leash(Feed.FREE), Leash(Feed.FREE), r.spotlight) { if (under(it, "/spotlight")) Page.VIDEO else Page.OTHER } },
+            { r -> Site("snapchat.com", closeVideos = r.spotlight) { if (under(it, "/spotlight")) Page.VIDEO else Page.OTHER } },
             {
-                Site("tiktok.com", Leash(Feed.FREE), Leash(Feed.FREE), true) { path ->
+                Site("tiktok.com", closeVideos = true) { path ->
                     when {
                         path == "/" || under(path, "/foryou", "/following", "/friends", "/explore", "/live") -> Page.SHOW
                         "/video/" in path || "/photo/" in path -> Page.VIDEO
