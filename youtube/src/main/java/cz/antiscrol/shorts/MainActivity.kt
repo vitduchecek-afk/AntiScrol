@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
                     onOpenAppInfo = ::openAppInfo,
                     locked = locked,
                     onLock = { locks.start(it.ms); locked = locks.left() },
-                    onReport = { report = it },
+                    onReport = { if (Reports.OPEN) report = it else reports.share(it, "", reports.log()) },
                 )
             }
         }

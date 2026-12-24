@@ -125,7 +125,7 @@ if [[ $PART == switches ]]; then
 fi
 enable_service; sleep 2; screenshot home
 if [[ $PART == switches ]]; then
-  swipe 80 20; sleep 2; screenshot home-bottom; swipe 20 80; sleep 1
+  swipe 80 20; swipe 80 20; swipe 80 20; sleep 2; screenshot home-bottom; for _ in 1 2 3 4; do swipe 20 90; done; sleep 1
   adb shell cmd uimode night yes > /dev/null; sleep 3; screenshot home-dark; adb shell cmd uimode night no > /dev/null; sleep 2
 fi
 if adb shell dumpsys accessibility | tr -d '\n' | grep -q "Bound services.*AntiScrol"; then ok "the system runs the service"; else bad "the service is not bound"; fi

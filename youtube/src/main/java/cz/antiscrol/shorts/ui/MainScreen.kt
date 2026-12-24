@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.antiscrol.shorts.BuildConfig
 import cz.antiscrol.shorts.ReportKind
+import cz.antiscrol.shorts.Reports
 import cz.antiscrol.shorts.core.Feed
 import cz.antiscrol.shorts.core.LockTime
 import cz.antiscrol.shorts.core.Rules
@@ -267,6 +268,12 @@ private fun Locked(left: Long, onReport: (ReportKind) -> Unit) {
 
 @Composable
 private fun ColumnScope.Contact(onReport: (ReportKind) -> Unit) {
+    if (!Reports.OPEN) {
+        Title("Proklouzlo něco?")
+        Quiet("Zopakuj to a pošli záznam. Jsou v něm názvy a pohyby prvků na obrazovce, žádné příspěvky, zprávy ani adresy.")
+        Link("Poslat záznam", { onReport(ReportKind.BUG) })
+        return
+    }
     Title("Ozvi se")
     Quiet("Proklouzlo něco, nebo ti tu něco chybí? Napiš to.")
     for (kind in ReportKind.entries) Link(kind.title, { onReport(kind) })

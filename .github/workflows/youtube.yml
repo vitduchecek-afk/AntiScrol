@@ -187,8 +187,7 @@ jobs:
           TAG="v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<NOTES
-          - Zámek: nastavení si zamkneš na 5 minut až měsíc. Do té doby ho v aplikaci nezměníš ani nevypneš.
-          - Ozvi se: napiš, co nefunguje nebo co by se hodilo přidat. Zpráva se připraví do tvého e-mailu.
+          - Zámek: nastavení si zamkneš na 5 minut až měsíc. Do té doby ho v aplikaci nezměníš ani nevypneš. Posunutí hodin ani restart ho nezkrátí.
 
           Stáhni \`AntiScrol.apk\` a nainstaluj přes starou verzi, povolení zůstane.
 

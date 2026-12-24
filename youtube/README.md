@@ -32,7 +32,7 @@ Jen tě vrátí, když se začneš propadat.
 Aplikace nemá oprávnění k internetu (kontroluje se při každém sestavení). V hlídaných aplikacích čte názvy a popisky
 ovládacích prvků, v prohlížeči adresu stránky. Příspěvky ani zprávy nečte. U ostatních aplikací zjišťuje jen název
 balíčku, aby poznala, že video otevřel odkaz. Záznam pro řešení potíží je jen v paměti, neobsahuje adresy a odejde,
-jen když ho sám pošleš: hlášení (**Ozvi se**) se jen připraví do e-mailové aplikace v telefonu (`Report.kt`).
+jen když ho sám někomu pošleš.
 
 ## Jak poznává obrazovky
 - Instagram a YouTube podle vnitřních názvů prvků: konec `InstagramGuard.kt` a `YouTubeGuard.kt` v
@@ -41,7 +41,11 @@ jen když ho sám pošleš: hlášení (**Ozvi se**) se jen připraví do e-mail
 - Weby podle adresy: `WebGuard.kt`.
 
 Neznámou obrazovku AntiScrol nechá být. Když něco po aktualizaci některé aplikace přestane fungovat, skutečné názvy
-ukáže záznam přiložený k hlášení (**Ozvi se**, **Něco nefunguje**).
+ukáže záznam (**Poslat záznam** v aplikaci).
+
+## Hlášení
+Psaní hlášení a nápadů do e-mailu (`Report.kt`) je hotové, ale ve vydané verzi schované, dokud nebude existovat adresa
+`Reports.ADDRESS`. Zapne ho `Reports.OPEN = true`.
 
 ## Moduly
 - `youtube-core` – rozhodování bez závislosti na Androidu, pokryté testy.

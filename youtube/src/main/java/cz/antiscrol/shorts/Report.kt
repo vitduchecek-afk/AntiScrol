@@ -37,12 +37,14 @@ class Reports(private val context: Context) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, "AntiScrol: ${kind.title}")
             .putExtra(Intent.EXTRA_TEXT, text(kind, words, log))
-        context.startActivity(Intent.createChooser(send, "Poslat zprávu"))
+        context.startActivity(Intent.createChooser(send, if (words.isBlank()) "Poslat záznam" else "Poslat zprávu"))
     }
 
     private fun text(kind: ReportKind, words: String, log: String?) = buildString {
-        appendLine(words.trim())
-        appendLine()
+        if (words.isNotBlank()) {
+            appendLine(words.trim())
+            appendLine()
+        }
         append("AntiScrol ${BuildConfig.VERSION_NAME}")
         if (kind == ReportKind.BUG) append(", Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine()
@@ -52,6 +54,12 @@ class Reports(private val context: Context) {
     private fun version(name: String) = runCatching { context.packageManager.getPackageInfo(name, 0).versionName }.getOrNull()
 
     companion object {
+        /**
+         * Until [ADDRESS] exists, released versions only hand over the log to an app the user picks.
+         * Debug ones have the whole form, so that it stays tested. Then set it to true.
+         */
+        val OPEN = BuildConfig.DEBUG
+
         const val ADDRESS = "antiscrol@dukvit.cz"
     }
 }
