@@ -48,7 +48,7 @@ enum class Guarded(val title: String, vararg val packages: String) {
 
         fun guards(rules: Rules): Map<String, AppGuard> = buildMap {
             if (!rules.enabled) return@buildMap
-            for (app in entries) for (name in app.packages) app.guard(rules)?.let { put(name, it) }
+            for (app in Guarded.entries) for (name in app.packages) app.guard(rules)?.let { put(name, it) }
             if (rules.web) BROWSERS.keys.forEach { put(it, WebGuard(rules)) }
         }
     }
