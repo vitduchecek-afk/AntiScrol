@@ -21,7 +21,7 @@ Jen tě vrátí, když se začneš propadat.
   Posunutí hodin ani restart ho nezkrátí. Aktualizovat jde i tak. Co zámek neuhlídá, je v oddíle [Zámek](#zámek).
 - Zprávy, stories, profily, hledání, komentáře a běžná videa zůstávají beze změny.
 - Hlídané prohlížeče: Chrome, Samsung Internet, Firefox, Edge, Brave, Vivaldi, Opera, DuckDuckGo.
-- Aplikace TikTok se neomezuje: nic než nekonečná videa v ní není, stačí ji odinstalovat.
+- Aplikace TikTok se hlídat nedá, nic než nekonečná videa v ní není. Zavírá se celá, jen dokud běží zámek.
 
 ## Zapnutí
 1. Nainstaluj `AntiScrol.apk` a otevři ji. AntiScrol Plus a AntiScrol Shorts se tím aktualizují a povolení zůstane.
@@ -49,7 +49,9 @@ ukáže záznam (**Poslat záznam** v aplikaci).
 - Dokud zámek běží, zavírá služba v nastavení telefonu stránky o AntiScrolu, tedy ty, kde by šel vypnout (`SelfGuard.kt`).
   Seznamy, ve kterých je jen uvedený, a celý zbytek nastavení zůstávají přístupné.
 - Zkratku v Usnadnění přístupu, která by službu vypnula, je potřeba zrušit před zamčením. Aplikace na to upozorní.
-- Neuhlídá: nouzový režim, tovární nastavení, vypnutí z počítače přes ADB, druhý telefon a prohlížeče a aplikace mimo seznam.
+- Dokud zámek běží, zavírá se celý TikTok a všechny prohlížeče, které nejsou v seznamu hlídaných (`Shut.kt`), i ty nainstalované
+  až během zámku. Prohlížeče jen tehdy, když se hlídá Prohlížeč.
+- Neuhlídá: nouzový režim, tovární nastavení, vypnutí z počítače přes ADB, druhý telefon a jiné aplikace mimo seznam, třeba Instagram Lite.
 - Názvy balíčků s nastavením od výrobců jsou v `Guarded.SETTINGS`. Vyzkoušené je čisté nastavení Androidu 14.
 
 ## Hlášení

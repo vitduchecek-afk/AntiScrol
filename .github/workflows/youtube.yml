@@ -54,6 +54,8 @@ jobs:
           cp instagram-fake/build/outputs/apk/debug/instagram-fake-debug.apk apk/fake-instagram.apk
           cp social-fake/build/outputs/apk/facebook/debug/social-fake-facebook-debug.apk apk/fake-facebook.apk
           cp social-fake/build/outputs/apk/linkedin/debug/social-fake-linkedin-debug.apk apk/fake-linkedin.apk
+          cp social-fake/build/outputs/apk/tiktok/debug/social-fake-tiktok-debug.apk apk/fake-tiktok.apk
+          cp social-fake/build/outputs/apk/browser/debug/social-fake-browser-debug.apk apk/fake-browser.apk
           cp social-fake/build/outputs/apk/x/debug/social-fake-x-debug.apk apk/fake-x.apk
           ls -l apk
 
@@ -187,8 +189,7 @@ jobs:
           TAG="v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<NOTES
-          - Zámek teď drží doopravdy: dokud neuplyne čas, AntiScrol nejde změnit, vypnout ani odinstalovat, ani v nastavení telefonu. Zkus ho nejdřív na 5 minut.
-          - Před zamčením se telefon zeptá, jestli smí AntiScrol spravovat zařízení. Hlídá se tím jen odinstalování a po odemčení se toho sám vzdá.
+          - Dokud běží zámek, zavírá se celý TikTok a prohlížeče, které AntiScrol neumí hlídat. Před zamčením ukáže, kterých aplikací v telefonu se to týká.
 
           Stáhni \`AntiScrol.apk\` a nainstaluj přes starou verzi, povolení zůstane.
 

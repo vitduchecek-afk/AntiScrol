@@ -552,7 +552,10 @@ left()    { screenshot "$1"; expect_log "going back: Back" "$2 is left"; if in_f
 stays()   { if in_front | grep -q $SET && sees "$1"; then ok "$2 stays open"; else bad "$2 was closed: $(in_front)"; fi; expect_no_log "going back" "nothing pressed in $2"; }
 details() { opens -a android.settings.ACCESSIBILITY_DETAILS_SETTINGS --es android.intent.extra.COMPONENT_NAME "$SERVICE"; }
 
-note "before locking the settings are left alone"
+note "before locking everything is left alone"
+adb install -r "$1/fake-tiktok.apk" | tail -1; after_install; clear_log
+adb shell monkey -p com.zhiliaoapp.musically -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 5
+if in_front | grep -q musically; then ok "TikTok stays open"; else bad "TikTok was closed"; fi; expect_no_log "closing" "nobody touches it"
 details; screenshot open-details; stays "AntiScrol" "the page of the service"
 opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG; screenshot open-info; stays "AntiScrol" "the page of the app"
 
@@ -563,7 +566,7 @@ expect_text "Nejdřív zruš zkratku" "it asks to remove it"
 press "Zavřít"; adb shell settings delete secure accessibility_shortcut_target_service > /dev/null
 
 note "locking"
-to_top; press "Zamknout na 30 minut"; press "Zamknout"; sleep 2; activate
+to_top; press "Zamknout na 30 minut"; sleep 1; screenshot asking; expect_text "Celé se zavřou aplikace" "it says what will be closed"; press "Zamknout"; sleep 2; activate
 still_locked "it is locked"; alive "guarded, installed, administering"
 
 note "switching the service off"
@@ -575,6 +578,22 @@ for t in "AntiScrol" "Use AntiScrol" "Use AntiScrol" "Stop" "Turn off"; do adb s
 sleep 3; screenshot in-a-hurry; alive "tapping in a hurry does not help"
 
 details; for _ in 1 2 3 4; do tap $((W / 2)) $((H * 31 / 100)); done; sleep 3; alive "nor does tapping the switch by hand"
+
+note "apps that cannot be guarded"
+TT=com.zhiliaoapp.musically; BR=org.example.browser
+shuts() { # shuts <package> <what it is>
+  sleep 5; screenshot shut
+  if in_front | grep -q "$1"; then bad "$2 is still open"; else ok "$2 is closed"; fi
+  expect_log "closing $1" "by us"
+}
+start() { adb shell input keyevent KEYCODE_HOME; sleep 2; clear_log; adb shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
+start $TT; shuts $TT "TikTok"
+sleep 3; clear_log; other_app; if in_front | grep -q $TT; then bad "TikTok came back"; else ok "another app opens after it"; fi
+expect_no_log "closing" "and nothing closes that one"
+adb install -r "$1/fake-browser.apk" | tail -1; after_install
+start $BR; shuts $BR "a browser installed during the lock"
+adb shell input keyevent KEYCODE_HOME; sleep 2; clear_log; adb shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://example.com $BR > /dev/null; shuts $BR "a link in it"
+ours; screenshot shut-list; expect_text "zavřené celé aplikace" "the locked screen names them"
 
 note "removing the app"
 opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG; left info "the page of the app" "Force stop"

@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cz.antiscrol.shorts.LockAdmin
 import cz.antiscrol.shorts.core.LockTime
+import cz.antiscrol.shorts.core.Rules
+import cz.antiscrol.shorts.guard.Shut
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -46,7 +49,7 @@ fun endOf(left: Long): String =
 
 /** Choosing how long to lock the settings for. Asks once more: there is no way back. */
 @Composable
-fun LockChoice(enabled: Boolean, onLock: (LockTime) -> Unit) {
+fun LockChoice(enabled: Boolean, rules: Rules, onLock: (LockTime) -> Unit) {
     val colors = LocalPalette.current
     var chosen by rememberSaveable { mutableStateOf<LockTime?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -115,10 +118,12 @@ fun LockChoice(enabled: Boolean, onLock: (LockTime) -> Unit) {
     Spacer(Modifier.height(12.dp))
     Button("Zamknout na ${time.title}", colors.ink, colors.page) { asking = true }
 
+    val shut = remember(asking, rules) { if (asking) Shut(context).titles(rules) else emptyList() }
     if (asking) Question(
         "Zamknout na ${time.title.replace(' ', '\u00A0')}?",
         "Odemkne se: ${endOf(time.ms)}. Do té doby AntiScrol nezměníš, nevypneš ani neodinstaluješ, a to ani v nastavení telefonu. " +
             "Zrušit to předem nejde." +
+            (if (shut.isEmpty()) "" else "\n\nCelé se zavřou aplikace, které hlídat neumí: ${shut.joinToString()}.") +
             if (LockAdmin.isOn(context)) "" else "\n\nTelefon se teď zeptá, jestli smí AntiScrol spravovat zařízení. " +
                 "Hlídá se tím odinstalování, po odemčení se toho sám vzdá.",
         "Zamknout" to { asking = false; if (LockAdmin.hasShortcut(context)) shortcut = true else ask(time) },

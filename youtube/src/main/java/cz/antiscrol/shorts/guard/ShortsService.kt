@@ -95,6 +95,12 @@ class ShortsService : AccessibilityService() {
     private val chooserLook = Runnable { watchChooser() }
     private var toldAt = 0L
 
+    // Closing a whole app, see Shut
+    private lateinit var shut: Shut
+    private var closing: String? = null
+    private var closeLooks = 0
+    private val closeStep = Runnable { continueClosing() }
+
     private val clockChanged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = locks.keep()
     }
@@ -109,6 +115,7 @@ class ShortsService : AccessibilityService() {
         keyboards = getSystemService(InputMethodManager::class.java)
             .enabledInputMethodList.map { it.packageName }.toSet()
         prefs.store.registerOnSharedPreferenceChangeListener(prefsListener)
+        shut = Shut(this)
         locks = Locks(this)
         locks.keep()
         locks.store.registerOnSharedPreferenceChangeListener(lockListener)
@@ -216,6 +223,7 @@ class ShortsService : AccessibilityService() {
             packageName, in launchers -> App.LAUNCHER
             else -> App.OTHER
         }
+        if (locked && name !in guards && shut.has(name, prefs.rules)) close(name)
         for ((app, guard) in guards) guard.onForeground(if (app == name) App.HERE else kind, now())
         val entered = name.takeIf { it in guards }
         if (entered == current) return
@@ -315,7 +323,7 @@ class ShortsService : AccessibilityService() {
             press(move, current?.let { LiveUi.of(it, windows) })
             return
         }
-        if (current in Guarded.SETTINGS) tellAboutLock()
+        if (current in Guarded.SETTINGS) tellAboutLock("AntiScrol je zamčený.")
         leaving = move
         steps = 0
         nextStepAt = 0
@@ -334,14 +342,36 @@ class ShortsService : AccessibilityService() {
             return
         }
         log("closing the list of shortcuts")
-        tellAboutLock()
+        tellAboutLock("AntiScrol je zamčený.")
         performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
-    private fun tellAboutLock() {
+    private fun close(app: String) {
+        closing = app
+        closeLooks = 0
+        main.removeCallbacks(closeStep)
+        main.post(closeStep)
+    }
+
+    /**
+     * An app announces itself before the system lists its window, and a press of Home may be lost while it is
+     * opening. So this looks for a while and presses only when the app is really there.
+     */
+    private fun continueClosing() {
+        val app = closing?.takeIf { locked } ?: return
+        if (Build.VERSION.SDK_INT >= 33) clearCache()
+        if (LiveUi.of(app, windows) != null) {
+            log("closing $app, look $closeLooks")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            tellAboutLock("${shut.title(app) ?: "Tahle aplikace"}: zavřeno zámkem.")
+        }
+        if (closeLooks++ < CLOSE_LOOKS) main.postDelayed(closeStep, CLOSE_LOOK_MS) else closing = null
+    }
+
+    private fun tellAboutLock(what: String) {
         if (toldAt != 0L && now() - toldAt < TELL_EVERY_MS) return
         toldAt = now()
-        Toast.makeText(this, "AntiScrol je zamčený. Odemkne se za ${inWords(locks.left())}.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "$what Odemkne se za ${inWords(locks.left())}.", Toast.LENGTH_LONG).show()
     }
 
     /** Presses only while the unwanted screen is really there: one Back too many would leave the app. */
@@ -486,6 +516,8 @@ class ShortsService : AccessibilityService() {
         private const val MAX_DUMPS = 25
         private const val DUMP_AFTER_MS = 700L
         private const val CHOOSER_LOOK_MS = 150L
+        private const val CLOSE_LOOK_MS = 250L
+        private const val CLOSE_LOOKS = 16
         private const val TELL_EVERY_MS = 4_000L
     }
 }

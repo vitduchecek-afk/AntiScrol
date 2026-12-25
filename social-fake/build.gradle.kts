@@ -20,6 +20,9 @@ android {
     productFlavors {
         create("facebook") { applicationId = "com.facebook.katana" }
         create("linkedin") { applicationId = "com.linkedin.android" }
+        // Not to be guarded but closed: TikTok and a browser that AntiScrol does not know.
+        create("tiktok") { applicationId = "com.zhiliaoapp.musically" }
+        create("browser") { applicationId = "org.example.browser" }
         create("x") { applicationId = "com.twitter.android" }
     }
 

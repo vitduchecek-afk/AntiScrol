@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import cz.antiscrol.shorts.BuildConfig
 import cz.antiscrol.shorts.ReportKind
 import cz.antiscrol.shorts.Reports
@@ -62,6 +63,7 @@ import cz.antiscrol.shorts.core.Rules
 import cz.antiscrol.shorts.core.Shorts
 import cz.antiscrol.shorts.core.inWords
 import cz.antiscrol.shorts.guard.Guarded
+import cz.antiscrol.shorts.guard.Shut
 import java.time.LocalDate
 
 enum class Status {
@@ -96,7 +98,7 @@ fun MainScreen(
     Column(Modifier.fillMaxSize().background(colors.page).verticalScroll(rememberScrollState())) {
         when (status) {
             Status.SETUP, Status.STUCK -> Setup(status == Status.STUCK, onOpenAccessibility, onOpenAppInfo)
-            Status.ON, Status.PAUSED -> if (locked > 0) Locked(locked, onReport) else Home(top, rules, installed, onRulesChanged, onLock, onReport)
+            Status.ON, Status.PAUSED -> if (locked > 0) Locked(locked, rules, onReport) else Home(top, rules, installed, onRulesChanged, onLock, onReport)
         }
         Text(
             "AntiScrol ${BuildConfig.VERSION_NAME}. Bez reklam, bez účtu a bez internetu.",
@@ -240,7 +242,7 @@ private fun Home(
         ) { onChange(rules.copy(web = it)) }
 
         Title("Zámek")
-        LockChoice(on, onLock)
+        LockChoice(on, rules, onLock)
     }
 
     Column(Modifier.padding(horizontal = EDGE)) {
@@ -256,12 +258,18 @@ private fun Home(
 
 /** Nothing to change here until the time is up. */
 @Composable
-private fun Locked(left: Long, onReport: (ReportKind) -> Unit) {
+private fun Locked(left: Long, rules: Rules, onReport: (ReportKind) -> Unit) {
     val colors = LocalPalette.current
     Hero(on = true, colors.on, left, onChange = {})
     Column(Modifier.padding(horizontal = EDGE)) {
         Spacer(Modifier.height(26.dp))
         Quiet("Nastavení je zamčené. AntiScrol hlídá dál tak, jak ho máš nastavený. Dokud zámek běží, nejde změnit, vypnout ani odinstalovat.")
+        val context = LocalContext.current
+        val shut = remember(rules) { Shut(context).titles(rules) }
+        if (shut.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Quiet("Do té doby jsou zavřené celé aplikace: ${shut.joinToString()}.")
+        }
         Contact(onReport)
     }
 }
