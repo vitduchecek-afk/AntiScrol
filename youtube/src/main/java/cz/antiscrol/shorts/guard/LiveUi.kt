@@ -1,11 +1,13 @@
 package cz.antiscrol.shorts.guard
 
 import android.graphics.Rect
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.os.Build
 import kotlin.math.abs
+import cz.antiscrol.shorts.BuildConfig
 import cz.antiscrol.shorts.core.Box
 import cz.antiscrol.shorts.core.Element
 import cz.antiscrol.shorts.core.Scroll
@@ -36,8 +38,10 @@ class LiveUi private constructor(
 
     override fun isAbout(name: String): Boolean = all.any { (title, root) ->
         name in title || root.findAccessibilityNodeInfosByText(name).orEmpty().any { node ->
-            // A row can be tapped, a heading cannot.
-            node.isVisibleToUser && !node.isEditable && generateSequence(node) { it.parent }.take(ROW_DEPTH).none { it.isClickable }
+            val around = generateSequence(node) { it.parent }.take(ROW_DEPTH).toList()
+            if (BuildConfig.DEBUG) Log.d("AntiScrolShorts", "named: " + around.joinToString { "${it.name()} ${it.isVisibleToUser} ${it.isClickable}" })
+            // A row can be tapped, a heading cannot, except for the one of "App info" in some versions.
+            node.isVisibleToUser && !node.isEditable && (node.name() in HEADINGS || around.none { it.isClickable })
         }
     }
 
@@ -163,6 +167,7 @@ class LiveUi private constructor(
     companion object {
         private const val MAX_PARTS = 400
         private const val ROW_DEPTH = 8
+        private val HEADINGS = setOf("entity_header_title")
         private val COUNTED = Regex("\\d+\\D+\\d+\\D*$")
         private val BACK_ARROWS = setOf("Back", "Go back", "Navigate up", "Zpět", "Přejít zpět", "Přejít nahoru", "Přejít výš")
 

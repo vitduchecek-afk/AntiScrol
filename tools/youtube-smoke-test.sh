@@ -581,8 +581,11 @@ opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG; left inf
 clear_log; adb shell su 2000 am start -a android.intent.action.DELETE -d package:$PKG; sleep 4; screenshot delete
 finger "OK" "--ez tap true"; sleep 4; screenshot delete-ok; alive "the uninstaller does not remove it"
 adb shell pm uninstall $PKG | tail -1; alive "nor does a command"
-opens -n "$SET/.Settings\\\$DeviceAdminSettingsActivity"; screenshot admins; stays "AntiScrol" "the list of administrators"
-clear_log; press "AntiScrol"; sleep 3; left admin "the page for deactivating" "Deactivate"
+opens -n "$SET/.Settings\\\$DeviceAdminSettingsActivity"; screenshot admins
+# The rows are hidden from accessibility services, too.
+if in_front | grep -q DeviceAdminSettingsActivity; then ok "the list of administrators stays open"; else bad "the list of administrators was closed: $(in_front)"; fi
+clear_log; tap $((W * 40 / 100)) $((H * 32 / 100)); sleep 3; left admin "the page for deactivating" "Deactivate"
+if in_front | grep -q DeviceAdminAdd; then bad "the page for deactivating is in front"; else ok "the page for deactivating is gone"; fi
 alive "still an administrator"
 
 note "the rest of the phone works"

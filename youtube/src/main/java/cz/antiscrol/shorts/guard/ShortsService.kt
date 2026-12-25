@@ -279,6 +279,8 @@ class ShortsService : AccessibilityService() {
         debug("looked in ${now() - lastLook} ms")
         note(app, guard)
         if (move != null) go(move, "opened")
+        // Settings may show the name only after their last event.
+        else if (app in Guarded.SETTINGS && now() - lastActive < SETTLED_MS) main.postDelayed(lookNow, SETTLE_LOOK_MS)
     }
 
     /** Once for every list: how the app describes its scrolling. */
@@ -467,6 +469,8 @@ class ShortsService : AccessibilityService() {
 
         private const val LOOK_MS = 80L
         private const val SCROLL_LOOK_MS = 400L
+        private const val SETTLE_LOOK_MS = 400L
+        private const val SETTLED_MS = 10_000L
         private const val IDLE_LOOK_MS = 400L
         private const val SCROLLING_MS = 250L
         private const val ACTIVE_MS = 3_000L
