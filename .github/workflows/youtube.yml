@@ -190,6 +190,7 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<NOTES
           - Dokud běží zámek, zavírá se celý TikTok a prohlížeče, které AntiScrol neumí hlídat. Před zamčením ukáže, kterých aplikací v telefonu se to týká.
+          - Kdo přechází z verze 1.2.0: zámek teď nejde do uplynutí času vypnout ani odinstalovat, ani v nastavení telefonu. Zkus ho nejdřív na 5 minut.
 
           Stáhni \`AntiScrol.apk\` a nainstaluj přes starou verzi, povolení zůstane.
 
