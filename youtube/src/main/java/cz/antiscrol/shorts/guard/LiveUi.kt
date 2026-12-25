@@ -1,13 +1,11 @@
 package cz.antiscrol.shorts.guard
 
 import android.graphics.Rect
-import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.os.Build
 import kotlin.math.abs
-import cz.antiscrol.shorts.BuildConfig
 import cz.antiscrol.shorts.core.Box
 import cz.antiscrol.shorts.core.Element
 import cz.antiscrol.shorts.core.Scroll
@@ -36,13 +34,20 @@ class LiveUi private constructor(
             .filter { it.label() == label && it.isVisibleToUser && it.box().isCentredIn(window) }
             .map { Element(it.box(), label = label) }
 
-    override fun isAbout(name: String): Boolean = all.any { (title, root) ->
-        name in title || root.findAccessibilityNodeInfosByText(name).orEmpty().any { node ->
-            val around = generateSequence(node) { it.parent }.take(ROW_DEPTH).toList()
-            if (BuildConfig.DEBUG) Log.d("AntiScrolShorts", "named: " + around.joinToString { "${it.name()} ${it.isVisibleToUser} ${it.isClickable}" })
-            // A row can be tapped, a heading cannot, except for the one of "App info" in some versions.
-            node.isVisibleToUser && !node.isEditable && (node.name() in HEADINGS || around.none { it.isClickable })
+    // Not by findAccessibilityNodeInfosByText: pages written in Compose, such as "App info", do not answer it.
+    override fun isAbout(name: String): Boolean = all.any { (title, root) -> name in title || root.isAbout(name) }
+
+    private fun AccessibilityNodeInfo.isAbout(name: String): Boolean {
+        val queue = ArrayDeque(listOf(this))
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < MAX_PARTS) {
+            val node = queue.removeFirst()
+            // A row of a list can be tapped, a heading cannot.
+            if (!node.isVisibleToUser || node.isClickable || node.isEditable) continue
+            if (node.text?.contains(name) == true || node.contentDescription?.contains(name) == true) return true
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue += it }
         }
+        return false
     }
 
     // ------------------------------------------------------------------ bars around the content
@@ -166,8 +171,6 @@ class LiveUi private constructor(
 
     companion object {
         private const val MAX_PARTS = 400
-        private const val ROW_DEPTH = 8
-        private val HEADINGS = setOf("entity_header_title")
         private val COUNTED = Regex("\\d+\\D+\\d+\\D*$")
         private val BACK_ARROWS = setOf("Back", "Go back", "Navigate up", "Zpět", "Přejít zpět", "Přejít nahoru", "Přejít výš")
 
