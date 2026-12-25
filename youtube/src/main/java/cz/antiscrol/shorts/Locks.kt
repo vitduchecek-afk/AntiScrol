@@ -1,6 +1,7 @@
 package cz.antiscrol.shorts
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
 import android.provider.Settings
 import cz.antiscrol.shorts.core.Lock
@@ -8,7 +9,7 @@ import cz.antiscrol.shorts.core.Moment
 
 /** The lock of the settings. In a file of its own, so that keeping it does not restart the guards. */
 class Locks(private val context: Context) {
-    private val store = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
+    val store: SharedPreferences = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
 
     private var lock: Lock
         get() = Lock(store.getLong("left", 0), Moment(store.getLong("wall", 0), store.getLong("sinceBoot", 0), store.getInt("boot", 0)))

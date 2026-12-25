@@ -92,6 +92,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         allowed = isServiceAllowed(this)
         ShortsService.refreshRunning()
+        // Not sooner: the answer of the system, for which a lock may be waiting, comes just before this.
+        if (locks.left() == 0L) LockAdmin.release(this)
         installed = Guarded.entries.filter { app -> app.packages.any { packageManager.getLaunchIntentForPackage(it) != null } }.toSet()
     }
 

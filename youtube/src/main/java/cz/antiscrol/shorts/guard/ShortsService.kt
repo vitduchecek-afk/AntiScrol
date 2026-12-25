@@ -17,12 +17,16 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import cz.antiscrol.shorts.BuildConfig
+import cz.antiscrol.shorts.LockAdmin
 import cz.antiscrol.shorts.Locks
 import cz.antiscrol.shorts.Prefs
+import cz.antiscrol.shorts.R
 import cz.antiscrol.shorts.core.App
 import cz.antiscrol.shorts.core.AppGuard
 import cz.antiscrol.shorts.core.Move
 import cz.antiscrol.shorts.core.Scroll
+import cz.antiscrol.shorts.core.SelfGuard
+import cz.antiscrol.shorts.core.inWords
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -82,8 +86,17 @@ class ShortsService : AccessibilityService() {
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
 
     // Without this the lock could be shortened by moving the clock and restarting the phone.
+    private lateinit var locks: Locks
+
+    /** The settings of the phone are watched, too, see [Guarded.SETTINGS]. */
+    private var locked = false
+    private val lockListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> checkLock() }
+    private val lockEnd = Runnable { checkLock() }
+    private val chooserLook = Runnable { watchChooser() }
+    private var toldAt = 0L
+
     private val clockChanged = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = Locks(context).keep()
+        override fun onReceive(context: Context, intent: Intent) = locks.keep()
     }
 
     // ------------------------------------------------------------------ life cycle
@@ -96,7 +109,10 @@ class ShortsService : AccessibilityService() {
         keyboards = getSystemService(InputMethodManager::class.java)
             .enabledInputMethodList.map { it.packageName }.toSet()
         prefs.store.registerOnSharedPreferenceChangeListener(prefsListener)
-        Locks(this).keep()
+        locks = Locks(this)
+        locks.keep()
+        locks.store.registerOnSharedPreferenceChangeListener(lockListener)
+        if (locks.left() == 0L) LockAdmin.release(this)
         if (instance !== this) registerReceiver(clockChanged, IntentFilter(Intent.ACTION_TIME_CHANGED))
         applyPrefs()
         instance = this
@@ -120,6 +136,7 @@ class ShortsService : AccessibilityService() {
         runCatching { unregisterReceiver(clockChanged) }
         refreshRunning()
         prefs.store.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        locks.store.unregisterOnSharedPreferenceChangeListener(lockListener)
         main.removeCallbacksAndMessages(null)
         guards = emptyMap()
     }
@@ -128,12 +145,25 @@ class ShortsService : AccessibilityService() {
 
     private fun applyPrefs() {
         val rules = prefs.rules
-        guards = Guarded.guards(rules)
+        val left = locks.left()
+        locked = left > 0
+        guards = Guarded.guards(rules) + if (locked) Guarded.SETTINGS.associateWith { SelfGuard(getString(R.string.app_name)) } else emptyMap()
+        main.removeCallbacks(lockEnd)
+        if (locked) main.postDelayed(lockEnd, left + 500)
         current = null
         stopLeaving()
         rootInActiveWindow?.packageName?.toString()?.let(::onFront)
         listen()
         log("$rules")
+    }
+
+    /** The timer stands still while the phone sleeps, so this is also asked whenever an app is opened. */
+    private fun checkLock() {
+        val now = locks.left() > 0
+        if (now == locked) return
+        log(if (now) "locked" else "unlocked")
+        if (!now) LockAdmin.release(this)
+        applyPrefs()
     }
 
     /** Outside the guarded apps only changes of the app in front are of interest; the rest would cost battery. */
@@ -155,6 +185,8 @@ class ShortsService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) lastActive = now()
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                if (locked) checkLock()
+                if (locked && name == "android") watchChooser()
                 if (name != null && !isOnlyPictureInPicture(name)) onFront(name)
                 if (current != null) lookSoon()
             }
@@ -281,10 +313,33 @@ class ShortsService : AccessibilityService() {
             press(move, current?.let { LiveUi.of(it, windows) })
             return
         }
+        if (current in Guarded.SETTINGS) tellAboutLock()
         leaving = move
         steps = 0
         nextStepAt = 0
         continueLeaving()
+    }
+
+    /**
+     * The system's own list of accessibility shortcuts, opened by the volume keys, can switch services off.
+     * It stays open unless AntiScrol is in it.
+     */
+    private fun watchChooser() {
+        main.removeCallbacks(chooserLook)
+        val root = rootInActiveWindow?.takeIf { locked && it.packageName == "android" } ?: return
+        if (root.findAccessibilityNodeInfosByText(getString(R.string.app_name)).isNullOrEmpty()) {
+            main.postDelayed(chooserLook, CHOOSER_LOOK_MS)
+            return
+        }
+        log("closing the list of shortcuts")
+        tellAboutLock()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    private fun tellAboutLock() {
+        if (toldAt != 0L && now() - toldAt < TELL_EVERY_MS) return
+        toldAt = now()
+        Toast.makeText(this, "AntiScrol je zamčený. Odemkne se za ${inWords(locks.left())}.", Toast.LENGTH_LONG).show()
     }
 
     /** Presses only while the unwanted screen is really there: one Back too many would leave the app. */
@@ -303,7 +358,7 @@ class ShortsService : AccessibilityService() {
                 log("still there after $steps×, going home")
                 stopLeaving()
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                Toast.makeText(this, "Video nešlo zavřít, proto se zavřela celá aplikace.", Toast.LENGTH_LONG).show()
+                if (app !in Guarded.SETTINGS) Toast.makeText(this, "Video nešlo zavřít, proto se zavřela celá aplikace.", Toast.LENGTH_LONG).show()
                 return
             }
             // The app's button first; Back when that does not help.
@@ -426,5 +481,7 @@ class ShortsService : AccessibilityService() {
         private const val MAX_JUMPS = 6
         private const val MAX_DUMPS = 25
         private const val DUMP_AFTER_MS = 700L
+        private const val CHOOSER_LOOK_MS = 150L
+        private const val TELL_EVERY_MS = 4_000L
     }
 }

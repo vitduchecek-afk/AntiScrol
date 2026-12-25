@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol, run by CI:
-#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|lock|restart*>
+#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|lock|strict|restart*>
 #
 # The stand-in apps have the package names and view ids of the real ones, so the real
 # service runs against them unchanged. What they cannot show is a change inside the real apps.
@@ -444,7 +444,7 @@ adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-
 expect_no_crash "debug build"
 
 fi
-if [[ $PART == lock ]]; then # ------------------------------------------------------------
+if [[ $PART == lock || $PART == strict ]]; then # ------------------------------------------------------------
 
 # Finger is a second accessibility service, in the stand-in: it finds things by their text.
 finger()  { adb logcat -c -b main; adb shell "am broadcast -a cz.antiscrol.FINGER --es text '$1' $2" > /dev/null; sleep 1; adb logcat -d -s Finger:I | grep -v '^-----' | tail -1; }
@@ -464,6 +464,14 @@ write() { # into the only field on the screen, and puts the keyboard away
 both_services() { adb shell settings put secure enabled_accessibility_services "$SERVICE:$YT/cz.antiscrol.fakeyoutube.Finger"; adb shell settings put secure accessibility_enabled 1; sleep 4; }
 both_services
 adb root > /dev/null; sleep 3; adb wait-for-device
+
+still_locked() { ours; swipe 20 95 200; expect_text "Odemkne se za" "$1"; expect_no_text "Domovská stránka" "no settings to change"; }
+admin()     { adb shell dumpsys device_policy | grep -q "$PKG/.*LockAdmin"; }
+activate()  { press "Activate this device admin app"; sleep 1; }
+installed() { adb shell pm list packages "$PKG" | grep -q "package:$PKG"; }
+
+fi
+if [[ $PART == lock ]]; then # ------------------------------------------------------------
 
 note "a report of a problem"
 ours; press "Něco nefunguje"; screenshot report
@@ -491,8 +499,11 @@ ours; expect_text "5 minut" "the lengths are there"; screenshot lock-choice
 press "5 minut"; swipe 75 40 300; sleep 1; screenshot lock-chosen
 press "Zamknout na 5 minut"; sleep 1; screenshot lock-asking
 press "Ještě ne"; sleep 1; expect_no_text "Odemkne se za" "it can still be refused"
-press "Zamknout na 5 minut"; press "Zamknout"; LOCKED_AT=$SECONDS; sleep 2; screenshot locked
-still_locked() { ours; swipe 20 95 200; expect_text "Odemkne se za" "$1"; expect_no_text "Domovská stránka" "no settings to change"; }
+press "Zamknout na 5 minut"; press "Zamknout"; sleep 2; screenshot lock-admin
+adb shell input keyevent KEYCODE_BACK; sleep 2; screenshot lock-refused
+expect_text "Půjde odinstalovat" "it says what a refusal means"
+press "Zkusit znovu"; sleep 1; activate; LOCKED_AT=$SECONDS; sleep 2; screenshot locked
+if admin; then ok "it administers the device"; else bad "it does not administer the device"; fi
 still_locked "it is locked"
 clear_log; tap $((W / 2)) $(at 145); sleep 2; expect_no_log "enabled=false" "the main switch does nothing"
 expect_text "Mám nápad" "writing to us still works"; swipe 20 95 200
@@ -521,7 +532,66 @@ to_top; expect_text "Domovská stránka" "the settings are back"
 echo "  unlocked $(( SECONDS - LOCKED_AT )) s after locking"
 to_top; clear_log; tap $((W / 2)) $(at 145); sleep 2; screenshot unlocked
 expect_log "enabled=false" "and can be changed"
+if admin; then bad "it still administers the device"; else ok "it no longer administers the device"; fi
+adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG > /dev/null; sleep 4; screenshot unlocked-info
+if in_front | grep -q com.android.settings && sees "AntiScrol"; then ok "its page in the settings opens again"; else bad "its page in the settings does not open"; fi
 expect_no_crash "lock"
+adb shell pm uninstall $PKG | tail -1
+if installed; then bad "it cannot be uninstalled"; else ok "it can be uninstalled"; fi
+
+fi
+if [[ $PART == strict ]]; then # ------------------------------------------------------------
+
+SET=com.android.settings
+guarded() { adb shell settings get secure enabled_accessibility_services | grep -q "$SERVICE"; }
+alive()   { if guarded && installed && admin; then ok "$1"; else bad "$1: guarded=$(guarded && echo yes) installed=$(installed && echo yes) admin=$(admin && echo yes)"; fi; }
+opens()   { adb shell am force-stop $SET; clear_log; adb shell am start "$@" > /dev/null 2>&1; sleep 4; }
+left()    { screenshot "$1"; expect_log "going back: Back" "$2 is left"; if in_front | grep -q $SET && sees "$3"; then bad "$2 is still open"; else ok "$2 is closed"; fi; }
+stays()   { if in_front | grep -q $SET && sees "$1"; then ok "$2 stays open"; else bad "$2 was closed: $(in_front)"; fi; expect_no_log "going back" "nothing pressed in $2"; }
+details() { opens -a android.settings.ACCESSIBILITY_DETAILS_SETTINGS --es android.intent.extra.COMPONENT_NAME "$SERVICE"; }
+
+note "before locking the settings are left alone"
+details; screenshot open-details; stays "AntiScrol" "the page of the service"
+opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG; screenshot open-info; stays "AntiScrol" "the page of the app"
+
+note "a shortcut would be a way out"
+adb shell settings put secure accessibility_shortcut_target_service "$SERVICE"; sleep 1
+ours; press "30 minut"; press "Zamknout na 30 minut"; press "Zamknout"; sleep 1; screenshot shortcut
+expect_text "Nejdřív zruš zkratku" "it asks to remove it"
+press "Zavřít"; adb shell settings delete secure accessibility_shortcut_target_service > /dev/null
+
+note "locking"
+ours; press "30 minut"; press "Zamknout na 30 minut"; press "Zamknout"; sleep 2; activate; sleep 2
+still_locked "it is locked"; alive "guarded, installed, administering"
+
+note "switching the service off"
+details; left details "the page of the service" "Use AntiScrol"
+opens -a android.settings.ACCESSIBILITY_SETTINGS; stays "Display" "the list of accessibility"
+clear_log; press "AntiScrol"; sleep 3; left from-list "the page opened from the list" "Use AntiScrol"
+opens -a android.settings.ACCESSIBILITY_SETTINGS; find_it "AntiScrol"
+for t in "AntiScrol" "Use AntiScrol" "Use AntiScrol" "Stop" "Turn off"; do adb shell "am broadcast -a cz.antiscrol.FINGER --es text '$t' --ez tap true" > /dev/null; done
+sleep 3; screenshot in-a-hurry; alive "tapping in a hurry does not help"
+
+note "removing the app"
+opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG; left info "the page of the app" "Force stop"
+opens -a android.intent.action.DELETE -d package:$PKG; screenshot delete
+finger "OK" "--ez tap true"; sleep 4; screenshot delete-ok; alive "the uninstaller does not remove it"
+adb shell pm uninstall $PKG | tail -1; alive "nor does a command"
+opens -n "$SET/.Settings\\\$DeviceAdminSettingsActivity"; screenshot admins; stays "AntiScrol" "the list of administrators"
+clear_log; press "AntiScrol"; sleep 3; left admin "the page for deactivating" "Deactivate"
+alive "still an administrator"
+
+note "the rest of the phone works"
+opens -a android.settings.SETTINGS; stays "Network" "the main page"
+opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$IG; screenshot other-info; stays "Force stop" "the page of another app"
+opens -a android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS; screenshot all-apps; stays "All apps" "the list of apps"
+if find_it "AntiScrol"; then sleep 2; expect_no_log "going back" "being in the list is fine"; else echo "  AntiScrol not found in the list"; fi
+
+note "an update while locked"
+if adb install -r "$DEBUG_APK" | grep -q Success; then ok "it can be installed"; else bad "it cannot be installed"; fi
+sleep 6; still_locked "the lock stays"; alive "guarded, installed, administering"
+details; left after-update "the page of the service after the update" "Use AntiScrol"
+expect_no_crash "strict"
 
 fi
 if [[ $PART == restart* ]]; then # ------------------------------------------------------------

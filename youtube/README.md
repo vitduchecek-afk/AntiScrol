@@ -17,8 +17,8 @@ Jen tě vrátí, když se začneš propadat.
 - **Příspěvky** mají tři stupně: volně, kousek (asi dvě obrazovky a zpátky nahoru), vůbec (stránka se nepohne).
 - **Krátká videa** se buď pouštějí, nebo hned zavřou. Video z odkazu či zprávy se přehraje vždycky, ale jen to jedno.
 - **Shorts** mají navíc volbu „jedno“: Short, na který narazíš, se přehraje, na další už nepřejedeš. Tlačítko Shorts dole se zavře.
-- **Zámek** zavře nastavení na 5 minut až měsíc. Posunutí hodin ani restart ho nezkrátí. Schválně nebrání vypnutí
-  v Usnadnění přístupu a odinstalování: telefon musí vždycky zůstat pod kontrolou majitele.
+- **Zámek** platí 5 minut až měsíc. Do té doby se nedá nic změnit, vypnout ani odinstalovat, a to ani v nastavení telefonu.
+  Posunutí hodin ani restart ho nezkrátí. Aktualizovat jde i tak. Co zámek neuhlídá, je v oddíle [Zámek](#zámek).
 - Zprávy, stories, profily, hledání, komentáře a běžná videa zůstávají beze změny.
 - Hlídané prohlížeče: Chrome, Samsung Internet, Firefox, Edge, Brave, Vivaldi, Opera, DuckDuckGo.
 - Aplikace TikTok se neomezuje: nic než nekonečná videa v ní není, stačí ji odinstalovat.
@@ -42,6 +42,15 @@ jen když ho sám někomu pošleš.
 
 Neznámou obrazovku AntiScrol nechá být. Když něco po aktualizaci některé aplikace přestane fungovat, skutečné názvy
 ukáže záznam (**Poslat záznam** v aplikaci).
+
+## Zámek
+- Před zamčením se telefon zeptá, jestli smí AntiScrol spravovat zařízení (`LockAdmin.kt`). Správce zařízení Android neodinstaluje,
+  nezastaví ani nesmaže jeho data. Žádnou další pravomoc aplikace nechce (`res/xml/lock_admin.xml`) a po odemčení se toho sama vzdá.
+- Dokud zámek běží, zavírá služba v nastavení telefonu stránky o AntiScrolu, tedy ty, kde by šel vypnout (`SelfGuard.kt`).
+  Seznamy, ve kterých je jen uvedený, a celý zbytek nastavení zůstávají přístupné.
+- Zkratku v Usnadnění přístupu, která by službu vypnula, je potřeba zrušit před zamčením. Aplikace na to upozorní.
+- Neuhlídá: nouzový režim, tovární nastavení, vypnutí z počítače přes ADB, druhý telefon a prohlížeče a aplikace mimo seznam.
+- Názvy balíčků s nastavením od výrobců jsou v `Guarded.SETTINGS`. Vyzkoušené je čisté nastavení Androidu 14.
 
 ## Hlášení
 Psaní hlášení a nápadů do e-mailu (`Report.kt`) je hotové, ale ve vydané verzi schované, dokud nebude existovat adresa

@@ -19,6 +19,9 @@ interface Ui {
     /** The address in a browser, null when it is hidden or being typed. */
     val address: String? get() = null
 
+    /** Something other than a row of a list bears the name of the app [name]: this is a page or a dialog about it. */
+    fun isAbout(name: String): Boolean = false
+
     fun has(id: String) = find(id).isNotEmpty()
     fun fullScreen(id: String) = find(id).any { it.box.fills(window) }
 }

@@ -14,6 +14,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
 EXPECTED = {
     ("cz.antiscrol.shorts.MainActivity", None),
     ("cz.antiscrol.shorts.guard.ShortsService", "android.permission.BIND_ACCESSIBILITY_SERVICE"),
+    ("cz.antiscrol.shorts.LockAdmin", "android.permission.BIND_DEVICE_ADMIN"),
     # From androidx, for the command line of a connected computer.
     ("androidx.profileinstaller.ProfileInstallReceiver", "android.permission.DUMP"),
 }

@@ -2,5 +2,6 @@
 <resources>
     <string name="app_name">AntiScrol</string>
     <string name="service_summary">Udělá za scrollováním tečku</string>
-    <string name="service_description">AntiScrol pozná, že jsi v Instagramu, na YouTube nebo v jiné hlídané aplikaci otevřel nekonečná videa, a vrátí tě zpět. Stránku s příspěvky vrátí nahoru, když v ní dojdeš moc daleko.\n\nPozná to podle názvů a popisků tlačítek. Příspěvky ani zprávy nečte. V prohlížeči se dívá na adresu stránky, aby poznal stejné weby. U ostatních aplikací zjišťuje jen to, že jsi do nich přešel. Nic neukládá a nemá přístup k internetu.</string>
+    <string name="service_description">AntiScrol pozná, že jsi v Instagramu, na YouTube nebo v jiné hlídané aplikaci otevřel nekonečná videa, a vrátí tě zpět. Stránku s příspěvky vrátí nahoru, když v ní dojdeš moc daleko.\n\nPozná to podle názvů a popisků tlačítek. Příspěvky ani zprávy nečte. V prohlížeči se dívá na adresu stránky, aby poznal stejné weby. U ostatních aplikací zjišťuje jen to, že jsi do nich přešel.\n\nKdyž si AntiScrol na čas zamkneš, zavírá i stránky v nastavení telefonu, kde by šel vypnout. Nic neukládá a nemá přístup k internetu.</string>
+    <string name="admin_description">Dokud běží zámek, nepůjde AntiScrol odinstalovat. Nic jiného tím nezíská: telefon nezamyká, nemaže ani nemění heslo. Po odemčení se toho sám vzdá.</string>
 </resources>

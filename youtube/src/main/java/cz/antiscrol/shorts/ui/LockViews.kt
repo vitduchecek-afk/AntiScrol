@@ -1,5 +1,9 @@
 package cz.antiscrol.shorts.ui
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import cz.antiscrol.shorts.LockAdmin
 import cz.antiscrol.shorts.core.LockTime
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -44,8 +50,29 @@ fun LockChoice(enabled: Boolean, onLock: (LockTime) -> Unit) {
     val colors = LocalPalette.current
     var chosen by rememberSaveable { mutableStateOf<LockTime?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Waiting for the system to ask whether AntiScrol may administer the device.
+    var waiting by rememberSaveable { mutableStateOf<LockTime?>(null) }
+    var refused by rememberSaveable { mutableStateOf<LockTime?>(null) }
+    var shortcut by rememberSaveable { mutableStateOf(false) }
+    val lock = { time: LockTime ->
+        chosen = null
+        refused = null
+        onLock(time)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val time = waiting
+        waiting = null
+        if (time != null) if (LockAdmin.isOn(context)) lock(time) else refused = time
+    }
+    val ask = { time: LockTime ->
+        refused = null
+        waiting = time
+        // Some phones have no such screen.
+        if (runCatching { permission.launch(LockAdmin.request(context)) }.isFailure) refused = time
+    }
 
-    Quiet("Až bude palec chtít výjimku, nedostane ji. Dokud zámek běží, nastavení tu nezměníš a hlídání tu nevypneš.")
+    Quiet("Až bude palec chtít výjimku, nedostane ji. Dokud zámek běží, AntiScrol nezměníš, nevypneš ani neodinstaluješ.")
     Spacer(Modifier.height(14.dp))
     Column(Modifier.fillMaxWidth().clip(SHAPE).background(colors.well).selectableGroup().semantics { contentDescription = "Zámek" }) {
         for (row in LockTime.entries.chunked(4)) Row {
@@ -71,23 +98,47 @@ fun LockChoice(enabled: Boolean, onLock: (LockTime) -> Unit) {
             }
         }
     }
+    refused?.let { time ->
+        Question(
+            "Půjde odinstalovat",
+            "Bez toho povolení se AntiScrol nedá uchránit před odinstalováním. Všechno ostatní zámek pohlídá.",
+            "Zkusit znovu" to { ask(time) }, "Zamknout i tak" to { lock(time) }, onDismiss = { refused = null },
+        )
+    }
+    if (shortcut) Question(
+        "Nejdřív zruš zkratku",
+        "AntiScrol má v Usnadnění přístupu zkratku, třeba podržení tlačítek hlasitosti. Tou by šel vypnout i zamčený. Zruš ji tam a zamkni znovu.",
+        "Otevřít nastavení" to { shortcut = false; runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
+        "Zavřít" to { shortcut = false }, onDismiss = { shortcut = false },
+    )
     val time = chosen?.takeIf { enabled } ?: return
     Spacer(Modifier.height(12.dp))
     Button("Zamknout na ${time.title}", colors.ink, colors.page) { asking = true }
 
-    if (asking) AlertDialog(
-        onDismissRequest = { asking = false },
+    if (asking) Question(
+        "Zamknout na ${time.title.replace(' ', '\u00A0')}?",
+        "Odemkne se: ${endOf(time.ms)}. Do té doby AntiScrol nezměníš, nevypneš ani neodinstaluješ, a to ani v nastavení telefonu. " +
+            "Zrušit to předem nejde." +
+            if (LockAdmin.isOn(context)) "" else "\n\nTelefon se teď zeptá, jestli smí AntiScrol spravovat zařízení. " +
+                "Hlídá se tím odinstalování, po odemčení se toho sám vzdá.",
+        "Zamknout" to { asking = false; if (LockAdmin.hasShortcut(context)) shortcut = true else ask(time) },
+        "Ještě ne" to { asking = false },
+        onDismiss = { asking = false },
+    )
+}
+
+@Composable
+private fun Question(title: String, text: String, yes: Pair<String, () -> Unit>, no: Pair<String, () -> Unit>, onDismiss: () -> Unit) {
+    val colors = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
         containerColor = colors.page,
         titleContentColor = colors.ink,
         textContentColor = colors.quiet,
         shape = SHAPE,
-        title = { Text("Zamknout na ${time.title.replace(' ', '\u00A0')}?", style = Type.app) },
-        text = { Text("Odemkne se: ${endOf(time.ms)}. Dřív to tady zrušit nepůjde.", style = Type.text) },
-        confirmButton = {
-            TextButton(onClick = { asking = false; chosen = null; onLock(time) }) { Text("Zamknout", style = Type.chosen, color = colors.ink) }
-        },
-        dismissButton = {
-            TextButton(onClick = { asking = false }) { Text("Ještě ne", style = Type.chosen, color = colors.quiet) }
-        },
+        title = { Text(title, style = Type.app) },
+        text = { Text(text, style = Type.text) },
+        confirmButton = { TextButton(onClick = yes.second) { Text(yes.first, style = Type.chosen, color = colors.ink) } },
+        dismissButton = { TextButton(onClick = no.second) { Text(no.first, style = Type.chosen, color = colors.quiet) } },
     )
 }

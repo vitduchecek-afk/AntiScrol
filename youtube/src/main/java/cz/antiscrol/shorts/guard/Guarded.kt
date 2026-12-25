@@ -55,6 +55,16 @@ enum class Guarded(val title: String, vararg val packages: String) {
             put("com.duckduckgo.mobile.android", listOf("omnibarTextInput"))
         }
 
+        /** Where Android and makers of phones let the user switch off or remove an app. Watched only while the lock holds. */
+        val SETTINGS = setOf(
+            "com.android.settings",
+            // "This app has full access to the device", with a button to take it away.
+            "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+            "com.samsung.accessibility", "com.samsung.android.lool", "com.samsung.android.sm",
+            "com.miui.securitycenter", "com.huawei.systemmanager", "com.hihonor.systemmanager",
+            "com.coloros.safecenter", "com.oplus.safecenter", "com.oplus.battery",
+        )
+
         fun guards(rules: Rules): Map<String, AppGuard> = buildMap {
             if (!rules.enabled) return@buildMap
             for (app in Guarded.entries) for (name in app.packages) app.guard(rules)?.let { put(name, it) }

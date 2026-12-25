@@ -16,6 +16,8 @@ class LiveUi private constructor(
     private val app: String,
     private val root: AccessibilityNodeInfo,
     override val window: Box,
+    /** All windows of the app, dialogs too: their titles and contents. */
+    private val all: List<Pair<String, AccessibilityNodeInfo>>,
 ) : Ui {
     private val nodes = HashMap<String, List<AccessibilityNodeInfo>>()
 
@@ -31,6 +33,13 @@ class LiveUi private constructor(
         root.findAccessibilityNodeInfosByText(label).orEmpty()
             .filter { it.label() == label && it.isVisibleToUser && it.box().isCentredIn(window) }
             .map { Element(it.box(), label = label) }
+
+    override fun isAbout(name: String): Boolean = all.any { (title, root) ->
+        name in title || root.findAccessibilityNodeInfosByText(name).orEmpty().any { node ->
+            // A row can be tapped, a heading cannot.
+            node.isVisibleToUser && !node.isEditable && generateSequence(node) { it.parent }.take(ROW_DEPTH).none { it.isClickable }
+        }
+    }
 
     // ------------------------------------------------------------------ bars around the content
 
@@ -153,20 +162,23 @@ class LiveUi private constructor(
 
     companion object {
         private const val MAX_PARTS = 400
+        private const val ROW_DEPTH = 8
         private val COUNTED = Regex("\\d+\\D+\\d+\\D*$")
         private val BACK_ARROWS = setOf("Back", "Go back", "Navigate up", "Zpět", "Přejít zpět", "Přejít nahoru", "Přejít výš")
+
+        private class Own(val layer: Int, val box: Box, val root: AccessibilityNodeInfo, val title: String)
 
         /** The app's main window, or null when the system does not list it. */
         fun of(app: String, windows: List<AccessibilityWindowInfo>): LiveUi? {
             val own = windows
                 .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }
                 .mapNotNull { window ->
-                    window.root?.takeIf { it.packageName?.toString() == app }?.let { Triple(window.layer, window.box(), it) }
+                    window.root?.takeIf { it.packageName?.toString() == app }?.let { Own(window.layer, window.box(), it, window.title?.toString().orEmpty()) }
                 }
             // Dialogs are smaller windows on top. Of two screens changing places the upper one is the new one.
-            val largest = own.maxOfOrNull { it.second.area } ?: return null
-            val (_, box, root) = own.filter { it.second.area >= largest * 0.9 }.maxBy { it.first }
-            return LiveUi(app, root, box)
+            val largest = own.maxOfOrNull { it.box.area } ?: return null
+            val main = own.filter { it.box.area >= largest * 0.9 }.maxBy { it.layer }
+            return LiveUi(app, main.root, main.box, own.map { it.title to it.root })
         }
 
         private fun told(event: AccessibilityEvent) =

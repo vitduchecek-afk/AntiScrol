@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [youtube, instagram, social, switches, lock, restart-a, restart-b, restart-c]
+        part: [youtube, instagram, social, switches, lock, strict, restart-a, restart-b, restart-c]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -187,7 +187,8 @@ jobs:
           TAG="v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<NOTES
-          - Zámek: nastavení si zamkneš na 5 minut až měsíc. Do té doby ho v aplikaci nezměníš ani nevypneš. Posunutí hodin ani restart ho nezkrátí.
+          - Zámek teď drží doopravdy: dokud neuplyne čas, AntiScrol nejde změnit, vypnout ani odinstalovat, ani v nastavení telefonu. Zkus ho nejdřív na 5 minut.
+          - Před zamčením se telefon zeptá, jestli smí AntiScrol spravovat zařízení. Hlídá se tím jen odinstalování a po odemčení se toho sám vzdá.
 
           Stáhni \`AntiScrol.apk\` a nainstaluj přes starou verzi, povolení zůstane.
 
