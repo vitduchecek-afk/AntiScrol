@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AntiScrol"
 include(":app", ":core")
+// The present AntiScrol: limits endless scrolling in the official apps. Named after its first version.
+include(":youtube", ":youtube-core", ":youtube-fake", ":instagram-fake", ":social-fake")

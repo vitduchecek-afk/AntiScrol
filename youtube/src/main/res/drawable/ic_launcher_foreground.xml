@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The D of "Dost." in Yrsa (SIL Open Font License) and the full stop. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#1C2340" android:pathData="M36.57 34.41Q38.98 34.41 41.16 34.21Q43.33 34 45.67 34Q55.39 34 59.95 38.83Q64.5 43.65 64.5 52.82Q64.5 63.37 59.22 68.79Q53.95 74.2 44.91 73.99Q43.81 73.99 42.4 73.92Q40.98 73.85 39.47 73.75Q37.95 73.65 36.64 73.65H28.5V71.1L32.57 70.34Q33.81 70.13 33.81 68.89V39.17Q33.81 38.14 32.71 37.79L28.5 36.96V34.41ZM39.4 70.68Q40.43 70.96 42.26 71.1Q44.09 71.23 45.47 71.17Q49.6 71.03 52.53 69.23Q55.46 67.44 56.98 63.65Q58.5 59.86 58.5 53.86Q58.5 45.1 55.05 40.96Q51.6 36.83 44.43 36.83Q42.85 36.83 41.54 36.96Q40.23 37.1 39.4 37.17Z" />
+    <path android:fillColor="#1C2340" android:pathData="M68.50,68.50a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0z" />
+</vector>

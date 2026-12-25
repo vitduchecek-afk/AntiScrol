@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Fake" parent="android:Theme.Material.Light.NoActionBar">
+        <item tools:targetApi="35" name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+    <!-- View ids of the Instagram app that the guard looks for. -->
+    <item name="tab_bar" type="id" />
+    <item name="tab_icon" type="id" />
+    <item name="feed_tab" type="id" />
+    <item name="clips_tab" type="id" />
+    <item name="direct_tab" type="id" />
+    <item name="search_tab" type="id" />
+    <item name="profile_tab" type="id" />
+    <item name="clips_viewer_view_pager" type="id" />
+    <item name="main_feed_action_bar" type="id" />
+    <item name="reels_tray_container" type="id" />
+    <item name="row_feed_button_like" type="id" />
+    <item name="recycler_view" type="id" />
+    <item name="explore_action_bar" type="id" />
+    <item name="action_bar_search_edit_text" type="id" />
+    <item name="grid_card_layout_container" type="id" />
+    <item name="action_bar_button_back" type="id" />
+    <item name="direct_inbox_action_bar" type="id" />
+    <item name="direct_thread_header" type="id" />
+    <item name="message_list" type="id" />
+    <item name="profile_header_container" type="id" />
+    <item name="reel_viewer_root" type="id" />
+    <item name="bottom_sheet_container" type="id" />
+</resources>
