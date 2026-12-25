@@ -227,7 +227,8 @@ expect_screen "screen=reel page=0" "a Short from the home page plays"
 tap $((W / 2)) $((H / 2)); sleep 1; half_swipe; sleep 3
 expect_screen "screen=reel page=0" "a like and a half swipe are fine"
 swipe_to_next; sleep 3
-expect_seen "page=1" "the next one came"
+# It may be closed before it settles, and then the stand-in does not get to say so.
+if fake_log | grep -qF "page=1" || service_log | grep -qF "going back: Back, scrolled reel_recycler"; then ok "the next one came"; else bad "the next one did not come"; fi
 expect_screen "screen=home" "and was closed"
 tap $((W / 4)) $SHORT_Y; sleep 5
 expect_screen "screen=reel page=0" "another one can be chosen"
@@ -451,7 +452,7 @@ finger()  { adb logcat -c -b main; adb shell "am broadcast -a cz.antiscrol.FINGE
 sees()    { [[ $(finger "$1" "--ez part true") == *"sees "* ]]; }
 find_it() { local _; for _ in 1 2 3 4 5 6 7 8; do sees "$1" && return; swipe 75 40 300; sleep 1; done; return 1; }
 expect_text()    { if find_it "$1"; then ok "$2"; else bad "$2: '$1' is not there"; fi; }
-expect_no_text() { if find_it "$1"; then bad "$2: '$1' is there"; else ok "$2"; fi; to_top; }
+expect_no_text() { to_top; if find_it "$1"; then bad "$2: '$1' is there"; else ok "$2"; fi; to_top; }
 press() { local r; find_it "$1"; r=$(finger "$1" "--ez tap true"); sleep 1; if [[ $r == *" tapped"* && $r != *"not tapped"* ]]; then ok "tapped '$1'"; else bad "could not tap '$1': $r"; fi; }
 ours()  { adb shell am force-stop com.android.settings; adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; }
 mail()  { adb logcat -d -s FakeMail:I | grep -v '^-----'; }
@@ -467,7 +468,8 @@ adb root > /dev/null; sleep 3; adb wait-for-device
 
 still_locked() { ours; swipe 20 95 200; expect_text "Odemkne se za" "$1"; expect_no_text "Domovská stránka" "no settings to change"; }
 admin()     { adb shell dumpsys device_policy | grep -q "$PKG/.*LockAdmin"; }
-activate()  { press "Activate this device admin app"; sleep 1; }
+# Android hides this button from accessibility services, so it is tapped by its place.
+activate()  { screenshot admin-question; tap $((W / 4)) $((H * 57 / 100)); sleep 2; }
 installed() { adb shell pm list packages "$PKG" | grep -q "package:$PKG"; }
 
 fi
@@ -502,7 +504,7 @@ press "Ještě ne"; sleep 1; expect_no_text "Odemkne se za" "it can still be ref
 press "Zamknout na 5 minut"; press "Zamknout"; sleep 2; screenshot lock-admin
 adb shell input keyevent KEYCODE_BACK; sleep 2; screenshot lock-refused
 expect_text "Půjde odinstalovat" "it says what a refusal means"
-press "Zkusit znovu"; sleep 1; activate; LOCKED_AT=$SECONDS; sleep 2; screenshot locked
+press "Zkusit znovu"; sleep 2; activate; LOCKED_AT=$SECONDS; sleep 2; screenshot locked
 if admin; then ok "it administers the device"; else bad "it does not administer the device"; fi
 still_locked "it is locked"
 clear_log; tap $((W / 2)) $(at 145); sleep 2; expect_no_log "enabled=false" "the main switch does nothing"
@@ -561,7 +563,7 @@ expect_text "Nejdřív zruš zkratku" "it asks to remove it"
 press "Zavřít"; adb shell settings delete secure accessibility_shortcut_target_service > /dev/null
 
 note "locking"
-ours; press "30 minut"; press "Zamknout na 30 minut"; press "Zamknout"; sleep 2; activate; sleep 2
+to_top; press "Zamknout na 30 minut"; press "Zamknout"; sleep 2; activate
 still_locked "it is locked"; alive "guarded, installed, administering"
 
 note "switching the service off"
@@ -572,9 +574,11 @@ opens -a android.settings.ACCESSIBILITY_SETTINGS; find_it "AntiScrol"
 for t in "AntiScrol" "Use AntiScrol" "Use AntiScrol" "Stop" "Turn off"; do adb shell "am broadcast -a cz.antiscrol.FINGER --es text '$t' --ez tap true" > /dev/null; done
 sleep 3; screenshot in-a-hurry; alive "tapping in a hurry does not help"
 
+details; for _ in 1 2 3 4; do tap $((W / 2)) $((H * 31 / 100)); done; sleep 3; alive "nor does tapping the switch by hand"
+
 note "removing the app"
 opens -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG; left info "the page of the app" "Force stop"
-opens -a android.intent.action.DELETE -d package:$PKG; screenshot delete
+clear_log; adb shell su 2000 am start -a android.intent.action.DELETE -d package:$PKG; sleep 4; screenshot delete
 finger "OK" "--ez tap true"; sleep 4; screenshot delete-ok; alive "the uninstaller does not remove it"
 adb shell pm uninstall $PKG | tail -1; alive "nor does a command"
 opens -n "$SET/.Settings\\\$DeviceAdminSettingsActivity"; screenshot admins; stays "AntiScrol" "the list of administrators"
