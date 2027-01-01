@@ -495,9 +495,9 @@ clear_log; tap $((W - $(dp 40))) $(at 28); sleep 2; screenshot search-results
 expect_screen "screen=search" "searching works"
 swipe 70 40 400; sleep 2; expect_no_log "back to the top" "the results scroll"
 until_pulled
-far=$(fake_log | grep -oE 'list=search at=[0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -1)
+far=$(service_log | grep 'scroll Scroll(id=results.*up=true' | grep -oE 'from=[0-9]+' | head -1 | grep -oE '[0-9]+')   # where the guard had enough
 sleep 4; expect_at_top search
-if (( ${far:-0} >= 4 && ${far:-0} <= 25 )); then ok "the furthest video on top was number $far"; else bad "the furthest video on top was number ${far:-none}"; fi
+if (( ${far:-0} >= 8 && ${far:-0} <= 20 )); then ok "the furthest video on top was number $far"; else bad "the furthest video on top was number ${far:-none}"; fi
 clear_log; tap $((W / 2)) $(at 170); sleep 5; screenshot search-video
 expect_screen "screen=watch" "the found video plays"
 expect_no_log "going back" "nobody touches it"
