@@ -103,10 +103,23 @@ class OnlySearchTest {
 
     @Test
     fun `a video offered under the playing one is closed`() {
-        start(); see(home); see(results); see(video)
+        start(); see(home); see(results); see(video); see(video)
         tap("Další video - 5 minut - Kanál - play video")
         assertEquals(Move.BACK, see(video, 200))
         assertTrue(guard.stillThere(video))
+    }
+
+    @Test
+    fun `the tap may be announced only after the video has opened`() {
+        start(); see(home); see(results); see(video)
+        now += 50
+        tap("Nalezené video - 12 minut - Kanál - přehrát video")
+        assertNull("it is the found one", see(video, 50))
+        see(home + miniature)
+        assertNull("perhaps the small one", see(video))
+        now += 50
+        tap("Něco jiného - 3 minuty - přehrát video")
+        assertEquals("but it was not", Move.BACK, see(video, 50))
     }
 
     @Test

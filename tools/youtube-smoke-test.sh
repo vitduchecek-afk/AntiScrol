@@ -520,6 +520,7 @@ closed() { # closed <how it was opened>
   sleep 5; if in_front | grep -q "$APP"; then bad "still open: $1"; else ok "closed: $1"; fi
   expect_log "closing $APP" "by us"
 }
+both_services   # Finger lives in the stand-in, and closing that by force switched it off
 ours; clear_log; press "Zavírat"; sleep 1; screenshot closed-choice
 expect_log "closed=[youtube.com]" "the choice reached the service"
 expect_log "onlySearch=false" "instead of the other one"
@@ -534,7 +535,7 @@ ours; press "Pouštět"; sleep 1; expect_log "closed=[]" "it can be opened again
 open_feed; sleep 2; expect_in_front "opened again"
 
 note "the lock holds it closed"
-ours; press "Zavírat"; press "5 minut"; press "Zamknout na 5 minut"; press "Zamknout"; sleep 2; activate
+both_services; ours; press "Zavírat"; press "5 minut"; press "Zamknout na 5 minut"; press "Zamknout"; sleep 2; activate
 still_locked "it is locked"; ours; screenshot closed-locked; expect_text "Test feed" "the locked screen names it"
 adb shell input keyevent KEYCODE_HOME; sleep 2; clear_log; return_to_app; closed "while locked"
 expect_no_crash "closed"

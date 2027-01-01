@@ -34,7 +34,10 @@ class WebGuard(private val rules: Rules) : AppGuard {
     private var sought: String? = null
     private var unsought = false
 
-    /** The browser was opened from the home screen and has shown nothing but [Page.SHOW] yet. */
+    /**
+     * The browser has shown nothing but [Page.SHOW] since it was opened from the home screen,
+     * or since Back left it because of such a page.
+     */
     private var starting = false
     private var front: App? = null
 
@@ -43,7 +46,7 @@ class WebGuard(private val rules: Rules) : AppGuard {
 
     override fun onForeground(app: App, now: Long) {
         player.onForeground(app, now)
-        if (app == App.HERE && front != App.HERE) starting = front == App.LAUNCHER
+        if (app == App.HERE && front == App.LAUNCHER) starting = true
         front = app
         if (app != App.HERE) {
             address = null
@@ -73,7 +76,7 @@ class WebGuard(private val rules: Rules) : AppGuard {
         if (page == Page.SHOW) {
             verdict = Verdict.CLOSE_INSIDE
             // With nowhere to go back to, Back leaves the browser, and it would start here again.
-            return if (starting) Move(tab = TABS) else Move.BACK
+            return if (starting) Move(tab = TABS) else Move.BACK.also { starting = true }
         }
         verdict = player.onPlayer(page == Page.VIDEO, now, invited = site.one && elsewhere != null)
         if (page != Page.VIDEO) {

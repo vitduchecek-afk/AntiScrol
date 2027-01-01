@@ -168,6 +168,17 @@ class WebGuardTest {
         assertEquals(Move.BACK, see("youtube.com"))
     }
 
+    @Test
+    fun `a browser left because of a closed site shows its tabs the next time`() {
+        guard = WebGuard(Rules(closed = setOf("youtube.com"))); start(App.OTHER)
+        assertEquals(Move.BACK, see("youtube.com"))
+        start(App.OTHER)
+        assertEquals(stay, see("youtube.com"))
+        assertNull(see("seznam.cz"))
+        start(App.OTHER)
+        assertEquals(Move.BACK, see("youtube.com"))
+    }
+
     // ------------------------------------------------------------------ YouTube only for searching
 
     private fun onlySearch(from: App = App.LAUNCHER) {

@@ -126,13 +126,19 @@ if service_log | grep -q "back to the top"; then ok "and end after a while"; els
 note "YouTube closed as a whole"
 home; start; open "https://m.youtube.com/watch?v=abc" 6
 whole 5; if service_log | grep -q "closed=\[youtube.com\]"; then ok "it is set"; else bad "it is not set"; fi
-adb shell input keyevent KEYCODE_HOME; sleep 2; start
-adb shell monkey -p $CHROME -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8; screenshot tabs
+start
+# The first time Back may leave Chrome. It must not do so again and again.
+for _ in 1 2; do
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell monkey -p $CHROME -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
+done
+screenshot tabs
 if service_log | grep -q "going back: tab_switcher_button"; then ok "Chrome shows its tabs instead of the page"; else bad "the page left open was not recognised"; fi
 if adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q $CHROME; then ok "and can be used"; else bad "Chrome was left"; fi
 fromlink() { home; start; open "https://www.noviny.test/pred" 7; open "https://m.youtube.com/watch?v=abc" 7; }
 steady fromlink; screenshot closed-site
 if service_log | grep -q "going back"; then ok "a link does not open it"; else bad "a link opens it"; fi
+start; sleep 3   # a page that is not on screen says nothing
 if [[ $(shown) == m.youtube.com* ]]; then bad "it is still on screen"; else ok "it is gone"; fi
 
 note "TikTok"

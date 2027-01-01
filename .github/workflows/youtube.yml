@@ -189,8 +189,9 @@ jobs:
           TAG="v$(tr -d '[:space:]' < youtube/version.txt)"
           if gh release view "$TAG" > /dev/null 2>&1; then echo "$TAG is already out"; exit 0; fi
           cat > notes.md <<NOTES
-          - Dokud běží zámek, zavírá se celý TikTok a prohlížeče, které AntiScrol neumí hlídat. Před zamčením ukáže, kterých aplikací v telefonu se to týká.
-          - Kdo přechází z verze 1.2.0: zámek teď nejde do uplynutí času vypnout ani odinstalovat, ani v nastavení telefonu. Zkus ho nejdřív na 5 minut.
+          - **Celá aplikace:** každou hlídanou aplikaci i TikTok si můžeš zavřít úplně. Zavře se hned po otevření, i z odkazu, a s ní její web v prohlížeči.
+          - **YouTube jen hledat:** přehraje se jen video, které si vyhledáš, nebo to z odkazu. Výsledky končí asi u desátého videa, domovská stránka ani videa pod přehrávačem se nepohnou.
+          - Obojí je jen možnost, po aktualizaci je vypnuté. Zámek platí i na ně.
 
           Stáhni \`AntiScrol.apk\` a nainstaluj přes starou verzi, povolení zůstane.
 

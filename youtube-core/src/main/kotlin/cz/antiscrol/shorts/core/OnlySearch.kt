@@ -29,6 +29,7 @@ internal class OnlySearch {
     private var offeredAt = NEVER
 
     private var open = false
+    private var openedAt = NEVER
 
     /** Was the last video all right? Its small player may be made large again. Null before the first one. */
     private var allowed: Boolean? = null
@@ -45,7 +46,9 @@ internal class OnlySearch {
 
     fun onTap(label: String, now: Long) {
         linkUntil = NEVER
-        if ((open || page == Page.OFFER) && ROW.containsMatchIn(label.trim())) offeredAt = now
+        // The system may announce a tap only after the video has opened. Then it was made on the page before.
+        val under = open && now - openedAt > LATE_MS
+        if ((under || page == Page.OFFER) && ROW.containsMatchIn(label.trim())) offeredAt = now
     }
 
     fun look(ui: Ui, now: Long): Move? {
@@ -60,6 +63,7 @@ internal class OnlySearch {
             allowed = !offered && (sought || allowed == true)
             under.atTop()
             smallClosed = false
+            openedAt = now
         } else if (offered) {
             allowed = false
             smallClosed = false
@@ -144,6 +148,7 @@ internal class OnlySearch {
         const val NEVER = Long.MIN_VALUE
         const val LINK_MS = 10_000L
         const val TAP_MS = 5_000L
+        const val LATE_MS = 1_000L
     }
 }
 
