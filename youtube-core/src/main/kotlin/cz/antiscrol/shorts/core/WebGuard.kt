@@ -5,8 +5,8 @@ package cz.antiscrol.shorts.core
  *
  * A short video from a link in another app plays; the next one has another address and is closed.
  */
-class WebGuard(rules: Rules) : AppGuard {
-    /** What a page is. [SHOW] is endless videos and nothing else, so it is closed even from a link. */
+class WebGuard(private val rules: Rules) : AppGuard {
+    /** What a page is. [SHOW] is endless videos and nothing else or a closed site, so it is closed even from a link. */
     private enum class Page { VIDEO, SHOW, FEED, EXPLORE, OTHER }
 
     private class Site(
@@ -16,6 +16,8 @@ class WebGuard(rules: Rules) : AppGuard {
         val closeVideos: Boolean = false,
         /** One video chosen on another page of the browser may play. */
         val one: Boolean = false,
+        /** Only videos that were searched for play. */
+        val onlySearch: Boolean = false,
         val page: (String) -> Page,
     )
 
@@ -27,13 +29,26 @@ class WebGuard(rules: Rules) : AppGuard {
     private var address: String? = null
     private var allowed: String? = null
 
+    /** The video at [address], the last one that was searched for or linked, and whether this one was not. */
+    private var video: String? = null
+    private var sought: String? = null
+    private var unsought = false
+
+    /** The browser was opened from the home screen and has shown nothing but [Page.SHOW] yet. */
+    private var starting = false
+    private var front: App? = null
+
     /** Since when something other than a video has been open. */
     private var elsewhere: Long? = null
 
     override fun onForeground(app: App, now: Long) {
         player.onForeground(app, now)
+        if (app == App.HERE && front != App.HERE) starting = front == App.LAUNCHER
+        front = app
         if (app != App.HERE) {
             address = null
+            video = null
+            unsought = false
             elsewhere = null
         }
     }
@@ -45,14 +60,20 @@ class WebGuard(rules: Rules) : AppGuard {
         ui.address?.let(::onAddress)
         val site = site()
         val page = site?.let(::page) ?: Page.OTHER
-        if (site == null || !site.closeVideos) {
+        if (page != Page.SHOW && address != null) starting = false
+        if (unsought) {
+            verdict = Verdict.CLOSE_INSIDE
+            return Move.BACK
+        }
+        if (site == null || page != Page.SHOW && !site.closeVideos) {
             verdict = player.onPlayer(false, now)
             noLinkSince(now)
             return null
         }
         if (page == Page.SHOW) {
             verdict = Verdict.CLOSE_INSIDE
-            return Move.BACK
+            // With nowhere to go back to, Back leaves the browser, and it would start here again.
+            return if (starting) Move(tab = TABS) else Move.BACK
         }
         verdict = player.onPlayer(page == Page.VIDEO, now, invited = site.one && elsewhere != null)
         if (page != Page.VIDEO) {
@@ -90,8 +111,13 @@ class WebGuard(rules: Rules) : AppGuard {
         ui.address?.let(::onAddress)
         val here = address
         val site = site() ?: return false
+        if (unsought) return true
         return when (page(site)) {
-            Page.SHOW -> site.closeVideos
+            Page.SHOW -> {
+                // A list of tabs has no address, and what was there before does not matter any more.
+                if (ui.address == null) address = null
+                ui.address != null
+            }
             Page.VIDEO -> site.closeVideos && here != allowed
             else -> false
         }
@@ -104,9 +130,14 @@ class WebGuard(rules: Rules) : AppGuard {
 
     private fun onAddress(shown: String) {
         val new = normal(shown)
+        val playing = VIDEO.find(shown)?.groupValues?.get(1)
         // Another page starts at its top.
-        if (new == address) return
+        if (new == address && (playing == null || playing == video)) return
+        val offered = site()?.onlySearch == true && OFFERS.containsMatchIn(address.orEmpty())
         address = new
+        video = playing
+        unsought = site()?.onlySearch == true && playing != null && playing != sought && offered
+        if (playing != null && !unsought) sought = playing
         atTop()
     }
 
@@ -115,7 +146,12 @@ class WebGuard(rules: Rules) : AppGuard {
         return sites.firstOrNull { it.name == host }
     }
 
-    private fun page(site: Site) = site.page("/" + address.orEmpty().substringAfter('/', ""))
+    private fun page(site: Site): Page {
+        val path = "/" + address.orEmpty().substringAfter('/', "")
+        if (site.name !in rules.closed) return site.page(path)
+        // Signing in to other sites.
+        return if ("oauth" in path) Page.OTHER else Page.SHOW
+    }
 
     private fun leash(site: Site) = when (page(site)) {
         Page.FEED -> site.feed
@@ -125,6 +161,14 @@ class WebGuard(rules: Rules) : AppGuard {
 
     companion object {
         private const val NO_LINK_MS = 4_000L
+
+        /** The button with the number of tabs in Chrome and its relatives. */
+        private const val TABS = "tab_switcher_button"
+
+        private val VIDEO = Regex("/watch\\?(?:.*&)?v=([\\w-]+)")
+
+        /** Pages of YouTube that offer videos nobody searched for. */
+        private val OFFERS = Regex("^youtube\\.com($|/(feed|watch|playlist|channel|c|user|@[^/]*)(/|$))")
         private val PREFIXES = listOf("www.", "m.", "mobile.", "web.", "old.", "new.", "vm.")
         /** It has an address for every country: cz.pinterest.com, pinterest.co.uk. */
         private val PINTEREST = Regex("([a-z]{2}\\.)?pinterest\\.(com|[a-z]{2}|com?\\.[a-z]{2})")
@@ -153,7 +197,9 @@ class WebGuard(rules: Rules) : AppGuard {
                 }
             },
             { r ->
-                Site("youtube.com", Leash(r.youtubeFeed), closeVideos = r.shorts != Shorts.FREE, one = r.shorts == Shorts.ONE) { path ->
+                if (r.onlySearch) Site("youtube.com", Leash(Feed.LOCKED), Leash(Feed.SHORT, TEN_VIDEOS), closeVideos = true, onlySearch = true) { path ->
+                    if (under(path, "/shorts")) Page.VIDEO else if (path == "/results") Page.EXPLORE else Page.FEED
+                } else Site("youtube.com", Leash(r.youtubeFeed), closeVideos = r.shorts != Shorts.FREE, one = r.shorts == Shorts.ONE) { path ->
                     if (under(path, "/shorts")) Page.VIDEO else if (path == "/") Page.FEED else Page.OTHER
                 }
             },

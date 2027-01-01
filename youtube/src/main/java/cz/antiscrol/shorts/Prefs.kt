@@ -34,6 +34,8 @@ class Prefs(context: Context) {
                 tumblrFeed = feed("tumblrFeed", tumblrFeed),
                 ninegagFeed = feed("ninegagFeed", ninegagFeed),
                 web = flag("web", web),
+                closed = store.getStringSet("closed", null)?.toSet() ?: closed,
+                onlySearch = flag("onlySearch", onlySearch),
             )
         }
         set(value) = store.edit()
@@ -55,6 +57,8 @@ class Prefs(context: Context) {
             .putString("tumblrFeed", value.tumblrFeed.name)
             .putString("ninegagFeed", value.ninegagFeed.name)
             .putBoolean("web", value.web)
+            .putStringSet("closed", value.closed)
+            .putBoolean("onlySearch", value.onlySearch)
             .apply()
 
     private fun flag(key: String, default: Boolean) = store.getBoolean(key, default)

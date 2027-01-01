@@ -6,22 +6,27 @@ Jen tě vrátí, když se začneš propadat.
 | Kde | Co se dá omezit |
 |---|---|
 | Instagram | Reels, příspěvky pod stories, Objevovat |
-| YouTube | Shorts (volně, jedno, vůbec), domovská stránka |
+| YouTube | Shorts (volně, jedno, vůbec), domovská stránka, jen hledání |
 | Facebook | Reels, příspěvky |
 | X, Threads, Bluesky, Tumblr, 9GAG | příspěvky |
 | LinkedIn | záložka Video, příspěvky |
 | Pinterest | domovská stránka |
 | Snapchat | Spotlight |
+| TikTok | jen celý |
 | Prohlížeč | tytéž weby a k nim TikTok |
 
 - **Příspěvky** mají tři stupně: volně, kousek (asi dvě obrazovky a zpátky nahoru), vůbec (stránka se nepohne).
 - **Krátká videa** se buď pouštějí, nebo hned zavřou. Video z odkazu či zprávy se přehraje vždycky, ale jen to jedno.
 - **Shorts** mají navíc volbu „jedno“: Short, na který narazíš, se přehraje, na další už nepřejedeš. Tlačítko Shorts dole se zavře.
+- **Celá aplikace** se dá u každé zavřít úplně. Zavře se hned po otevření, i z odkazu, a s ní její web v prohlížeči. Přihlašování
+  přes ni jinam funguje dál. Ve výchozím nastavení není zavřená žádná.
+- **YouTube jen hledat**: přehraje se jen video, které si vyhledáš, nebo to z odkazu. Výsledky končí asi u desátého videa a vrátí se
+  nahoru. Domovská stránka, ostatní záložky ani nic pod přehrávačem se nepohne a video nabídnuté tam se zavře.
 - **Zámek** platí 5 minut až měsíc. Do té doby se nedá nic změnit, vypnout ani odinstalovat, a to ani v nastavení telefonu.
   Posunutí hodin ani restart ho nezkrátí. Aktualizovat jde i tak. Co zámek neuhlídá, je v oddíle [Zámek](#zámek).
-- Zprávy, stories, profily, hledání, komentáře a běžná videa zůstávají beze změny.
+- Pokud si nezvolíš jinak, zůstávají zprávy, stories, profily, hledání, komentáře a běžná videa beze změny.
 - Hlídané prohlížeče: Chrome, Samsung Internet, Firefox, Edge, Brave, Vivaldi, Opera, DuckDuckGo.
-- Aplikace TikTok se hlídat nedá, nic než nekonečná videa v ní není. Zavírá se celá, jen dokud běží zámek.
+- Aplikace TikTok se hlídat nedá, nic než nekonečná videa v ní není. Dá se zavřít celá a dokud běží zámek, zavírá se vždycky.
 
 ## Zapnutí
 1. Nainstaluj `AntiScrol.apk` a otevři ji. AntiScrol Plus a AntiScrol Shorts se tím aktualizují a povolení zůstane.
@@ -39,6 +44,9 @@ jen když ho sám někomu pošleš.
   `youtube-core/src/main/kotlin/cz/antiscrol/shorts/core/`.
 - Ostatní aplikace podle vybrané záložky (první je domovská) a popisků pro čtečky: `HomeFeed.kt`, `SocialGuard.kt`.
 - Weby podle adresy: `WebGuard.kt`.
+- YouTube jen hledat: `OnlySearch.kt`. Výsledky pozná podle šipky zpět nahoře, video podle `watch_player`, nabídnuté video podle toho,
+  odkud se otevřelo a na co se klepnulo. Kanál otevřený ze záložky vypadá stejně jako výsledky, takže se v něm dá dojet taky k desátému videu.
+  Když si není jistý, video nechá. Automatické přehrávání dalšího videa nepozná.
 
 Neznámou obrazovku AntiScrol nechá být. Když něco po aktualizaci některé aplikace přestane fungovat, skutečné názvy
 ukáže záznam (**Poslat záznam** v aplikaci).

@@ -181,60 +181,39 @@ private fun Home(
                 "Video z odkazu se přehraje vždycky, ale jen to jedno.",
         )
 
-        if (Guarded.INSTAGRAM in installed) {
-            Title(Guarded.INSTAGRAM.title)
-            Videos("Reels", rules.reels, on) { onChange(rules.copy(reels = it)) }
-            Posts("Příspěvky pod stories", rules.instagramFeed, on) { onChange(rules.copy(instagramFeed = it)) }
-            Posts("Objevovat", rules.explore, on) { onChange(rules.copy(explore = it)) }
+        val section: @Composable (Guarded, @Composable (Boolean) -> Unit) -> Unit = { app, choices ->
+            if (app in installed) Section(app, rules, onChange, choices)
         }
-        if (Guarded.YOUTUBE in installed) {
-            Title(Guarded.YOUTUBE.title)
+        section(Guarded.INSTAGRAM) { open ->
+            Videos("Reels", rules.reels, open) { onChange(rules.copy(reels = it)) }
+            Posts("Příspěvky pod stories", rules.instagramFeed, open) { onChange(rules.copy(instagramFeed = it)) }
+            Posts("Objevovat", rules.explore, open) { onChange(rules.copy(explore = it)) }
+        }
+        section(Guarded.YOUTUBE) { open ->
             Choice(
                 "Shorts",
                 listOf(Option(3, "Volně", Shorts.FREE), Option(2, "Jedno", Shorts.ONE), Option(1, "Vůbec", Shorts.NONE)),
-                rules.shorts, on,
+                rules.shorts, open,
             ) { onChange(rules.copy(shorts = it)) }
             if (rules.shorts == Shorts.ONE) Quiet("Pustíš si ten, na který narazíš. Na další už nepřejedeš.")
-            Posts("Domovská stránka", rules.youtubeFeed, on) { onChange(rules.copy(youtubeFeed = it)) }
+            Posts("Domovská stránka", rules.youtubeFeed, open) { onChange(rules.copy(youtubeFeed = it)) }
         }
-        if (Guarded.FACEBOOK in installed) {
-            Title(Guarded.FACEBOOK.title)
-            Videos("Reels", rules.facebookReels, on) { onChange(rules.copy(facebookReels = it)) }
-            Posts("Příspěvky", rules.facebookFeed, on) { onChange(rules.copy(facebookFeed = it)) }
+        section(Guarded.FACEBOOK) { open ->
+            Videos("Reels", rules.facebookReels, open) { onChange(rules.copy(facebookReels = it)) }
+            Posts("Příspěvky", rules.facebookFeed, open) { onChange(rules.copy(facebookFeed = it)) }
         }
-        if (Guarded.X in installed) {
-            Title(Guarded.X.title)
-            Posts("Příspěvky", rules.xFeed, on) { onChange(rules.copy(xFeed = it)) }
+        section(Guarded.X) { open -> Posts("Příspěvky", rules.xFeed, open) { onChange(rules.copy(xFeed = it)) } }
+        section(Guarded.THREADS) { open -> Posts("Příspěvky", rules.threadsFeed, open) { onChange(rules.copy(threadsFeed = it)) } }
+        section(Guarded.SNAPCHAT) { open -> Videos("Spotlight", rules.spotlight, open) { onChange(rules.copy(spotlight = it)) } }
+        section(Guarded.LINKEDIN) { open ->
+            Videos("Záložka Video", rules.linkedinVideos, open) { onChange(rules.copy(linkedinVideos = it)) }
+            Posts("Příspěvky", rules.linkedinFeed, open) { onChange(rules.copy(linkedinFeed = it)) }
         }
-        if (Guarded.THREADS in installed) {
-            Title(Guarded.THREADS.title)
-            Posts("Příspěvky", rules.threadsFeed, on) { onChange(rules.copy(threadsFeed = it)) }
-        }
-        if (Guarded.SNAPCHAT in installed) {
-            Title(Guarded.SNAPCHAT.title)
-            Videos("Spotlight", rules.spotlight, on) { onChange(rules.copy(spotlight = it)) }
-        }
-        if (Guarded.LINKEDIN in installed) {
-            Title(Guarded.LINKEDIN.title)
-            Videos("Záložka Video", rules.linkedinVideos, on) { onChange(rules.copy(linkedinVideos = it)) }
-            Posts("Příspěvky", rules.linkedinFeed, on) { onChange(rules.copy(linkedinFeed = it)) }
-        }
-        if (Guarded.PINTEREST in installed) {
-            Title(Guarded.PINTEREST.title)
-            Posts("Domovská stránka", rules.pinterestFeed, on) { onChange(rules.copy(pinterestFeed = it)) }
-        }
-        if (Guarded.BLUESKY in installed) {
-            Title(Guarded.BLUESKY.title)
-            Posts("Příspěvky", rules.blueskyFeed, on) { onChange(rules.copy(blueskyFeed = it)) }
-        }
-        if (Guarded.TUMBLR in installed) {
-            Title(Guarded.TUMBLR.title)
-            Posts("Příspěvky", rules.tumblrFeed, on) { onChange(rules.copy(tumblrFeed = it)) }
-        }
-        if (Guarded.NINEGAG in installed) {
-            Title(Guarded.NINEGAG.title)
-            Posts("Příspěvky", rules.ninegagFeed, on) { onChange(rules.copy(ninegagFeed = it)) }
-        }
+        section(Guarded.PINTEREST) { open -> Posts("Domovská stránka", rules.pinterestFeed, open) { onChange(rules.copy(pinterestFeed = it)) } }
+        section(Guarded.BLUESKY) { open -> Posts("Příspěvky", rules.blueskyFeed, open) { onChange(rules.copy(blueskyFeed = it)) } }
+        section(Guarded.TUMBLR) { open -> Posts("Příspěvky", rules.tumblrFeed, open) { onChange(rules.copy(tumblrFeed = it)) } }
+        section(Guarded.NINEGAG) { open -> Posts("Příspěvky", rules.ninegagFeed, open) { onChange(rules.copy(ninegagFeed = it)) } }
+        section(Guarded.TIKTOK) {}
 
         Title("Prohlížeč")
         Choice(
@@ -256,6 +235,40 @@ private fun Home(
     }
 }
 
+private enum class Whole { OPEN, SEARCH, CLOSED }
+
+/** One app: what to limit in it and, last, the app as a whole. That one is stronger, so then the others rest. */
+@Composable
+private fun Section(app: Guarded, rules: Rules, onChange: (Rules) -> Unit, choices: @Composable (Boolean) -> Unit) = Column {
+    val whole = when {
+        app.site in rules.closed -> Whole.CLOSED
+        app == Guarded.YOUTUBE && rules.onlySearch -> Whole.SEARCH
+        else -> Whole.OPEN
+    }
+    Title(app.title)
+    Column(Modifier.alpha(if (whole == Whole.OPEN || !rules.enabled) 1f else 0.45f)) { choices(rules.enabled && whole == Whole.OPEN) }
+    Choice(
+        "Celá aplikace",
+        listOfNotNull(
+            Option(3, "Pouštět", Whole.OPEN),
+            Option(2, "Jen hledat", Whole.SEARCH).takeIf { app == Guarded.YOUTUBE },
+            Option(1, "Zavírat", Whole.CLOSED),
+        ),
+        whole, rules.enabled,
+    ) {
+        val closed = if (it == Whole.CLOSED) rules.closed + app.site else rules.closed - app.site
+        onChange(rules.copy(closed = closed, onlySearch = if (app == Guarded.YOUTUBE) it == Whole.SEARCH else rules.onlySearch))
+    }
+    when (whole) {
+        Whole.OPEN -> Unit
+        Whole.SEARCH -> Quiet(
+            "Pustíš si jen video, které si vyhledáš, nebo to z odkazu. Výsledky končí asi u desátého videa, všechno ostatní stojí. " +
+                "Automatické přehrávání dalších videí si vypni v YouTube.",
+        )
+        Whole.CLOSED -> Quiet("Zavře se hned po otevření, i z odkazu." + if (rules.web) " Její web v prohlížeči taky." else "")
+    }
+}
+
 /** Nothing to change here until the time is up. */
 @Composable
 private fun Locked(left: Long, rules: Rules, onReport: (ReportKind) -> Unit) {
@@ -265,7 +278,7 @@ private fun Locked(left: Long, rules: Rules, onReport: (ReportKind) -> Unit) {
         Spacer(Modifier.height(26.dp))
         Quiet("Nastavení je zamčené. AntiScrol hlídá dál tak, jak ho máš nastavený. Dokud zámek běží, nejde změnit, vypnout ani odinstalovat.")
         val context = LocalContext.current
-        val shut = remember(rules) { Shut(context).titles(rules) }
+        val shut = remember(rules) { Shut(context).titles(rules, locked = true) }
         if (shut.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Quiet("Do té doby jsou zavřené celé aplikace: ${shut.joinToString()}.")

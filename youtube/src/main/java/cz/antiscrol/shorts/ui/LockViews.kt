@@ -118,7 +118,7 @@ fun LockChoice(enabled: Boolean, rules: Rules, onLock: (LockTime) -> Unit) {
     Spacer(Modifier.height(12.dp))
     Button("Zamknout na ${time.title}", colors.ink, colors.page) { asking = true }
 
-    val shut = remember(asking, rules) { if (asking) Shut(context).titles(rules) else emptyList() }
+    val shut = remember(asking, rules) { if (asking) Shut(context).run { titles(rules, locked = true) - titles(rules, locked = false).toSet() } else emptyList() }
     if (asking) Question(
         "Zamknout na ${time.title.replace(' ', '\u00A0')}?",
         "Odemkne se: ${endOf(time.ms)}. Do té doby AntiScrol nezměníš, nevypneš ani neodinstaluješ, a to ani v nastavení telefonu. " +

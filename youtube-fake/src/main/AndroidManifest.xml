@@ -4,9 +4,10 @@
         android:label="Test feed">
         <activity
             android:name=".FakeActivity"
-            android:configChanges="uiMode"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Fake">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

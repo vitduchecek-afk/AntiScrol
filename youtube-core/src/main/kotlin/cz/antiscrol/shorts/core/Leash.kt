@@ -2,8 +2,11 @@ package cz.antiscrol.shorts.core
 
 import kotlin.math.abs
 
-/** Measures how far a list has gone from its top and says when it is too far. */
-class Leash(private val mode: Feed) {
+/**
+ * Measures how far a list has gone from its top and says when it is too far.
+ * @param screens how far is too far for [Feed.SHORT], in heights of the window
+ */
+class Leash(private val mode: Feed, private val screens: Double = SHORT) {
     /** Pixels from the top, as far as the system tells. */
     var travel = 0
         private set
@@ -25,7 +28,7 @@ class Leash(private val mode: Feed) {
         return isTooFar(window)
     }
 
-    fun isTooFar(window: Box) = !isFree && travel >= window.height * if (mode == Feed.LOCKED) LOCKED else SHORT
+    fun isTooFar(window: Box) = !isFree && travel >= window.height * if (mode == Feed.LOCKED) LOCKED else screens
 
     fun atTop() {
         travel = 0

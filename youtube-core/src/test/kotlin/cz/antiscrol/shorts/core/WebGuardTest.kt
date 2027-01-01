@@ -134,4 +134,80 @@ class WebGuardTest {
         start(App.OTHER)
         assertNull(scroll(null, 50_000))
     }
+
+    // ------------------------------------------------------------------ closed sites
+
+    private val stay = Move(tab = "tab_switcher_button")
+
+    @Test
+    fun `a closed site does not open at all`() {
+        guard = WebGuard(Rules(closed = setOf("youtube.com", "facebook.com"))); start()
+        for (page in listOf("m.youtube.com", "youtube.com/watch?v=1", "youtu.be/abc", "facebook.com/messages")) {
+            assertNull(see("seznam.cz"))
+            assertEquals(page, Move.BACK, see(page))
+            assertTrue(page, guard.stillThere(FakeUi(address = page)))
+        }
+        assertNull("the others are as before", see("instagram.com/direct/inbox"))
+        start(App.OTHER)
+        assertEquals("even from a link", Move.BACK, see("youtube.com/watch?v=1"))
+    }
+
+    @Test
+    fun `signing in with a closed site works`() {
+        guard = WebGuard(Rules(closed = setOf("facebook.com"))); start(); see("rohlik.cz")
+        assertNull(see("m.facebook.com/v17.0/dialog/oauth?client_id=1"))
+    }
+
+    @Test
+    fun `a browser that starts with a closed site shows its tabs instead`() {
+        guard = WebGuard(Rules(closed = setOf("youtube.com"))); start(App.LAUNCHER)
+        assertEquals("Back would only leave the browser, again and again", stay, see("m.youtube.com/watch?v=1"))
+        assertFalse("the list of tabs has no address", guard.stillThere(FakeUi()))
+        assertNull(see(null))
+        assertNull(see("seznam.cz"))
+        assertEquals(Move.BACK, see("youtube.com"))
+    }
+
+    // ------------------------------------------------------------------ YouTube only for searching
+
+    private fun onlySearch(from: App = App.LAUNCHER) {
+        guard = WebGuard(Rules(onlySearch = true, shorts = Shorts.FREE)); start(from)
+    }
+
+    @Test
+    fun `in the browser only the results scroll, for a while`() {
+        for (page in listOf("m.youtube.com", "m.youtube.com/feed/subscriptions", "m.youtube.com/@kanal", "m.youtube.com/watch?v=1")) {
+            onlySearch(App.OTHER); see(page)
+            assertEquals(page, Move(up = true), scroll(null, 400))
+        }
+        onlySearch(); see("m.youtube.com/results?search_query=knedliky")
+        assertNull(scroll(null, 6_000))
+        assertEquals(Move(up = true), scroll(null, 8_500))
+        assertNull("other sites are as before", see("idnes.cz"))
+        assertNull(scroll(null, 50_000))
+    }
+
+    @Test
+    fun `in the browser only a found video plays`() {
+        onlySearch()
+        see("m.youtube.com")
+        assertEquals("offered on the home page", Move.BACK, see("m.youtube.com/watch?v=aaa"))
+        assertTrue(guard.stillThere(FakeUi(address = "m.youtube.com/watch?v=aaa")))
+        assertNull(see("m.youtube.com"))
+        assertNull(see("m.youtube.com/results?search_query=knedliky"))
+        assertNull(see("m.youtube.com/watch?v=bbb&pp=1"))
+        assertNull(see("m.youtube.com/watch?v=bbb&t=10"))
+        assertEquals("offered under it", Move.BACK, see("m.youtube.com/watch?v=ccc"))
+        assertNull("back at the found one", see("m.youtube.com/watch?v=bbb"))
+        assertEquals("Shorts, too", Move.BACK, see("m.youtube.com/shorts/x"))
+    }
+
+    @Test
+    fun `in the browser a video from elsewhere plays`() {
+        onlySearch(App.OTHER)
+        assertNull(see("youtu.be/aaa"))
+        assertNull(see("m.youtube.com/watch?v=aaa"))
+        onlySearch(); see("google.com/search?q=x")
+        assertNull(see("m.youtube.com/watch?v=aaa"))
+    }
 }

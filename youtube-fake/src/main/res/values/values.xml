@@ -11,4 +11,6 @@
     <item name="reel_time_bar" type="id" />
     <item name="watch_player" type="id" />
     <item name="watch_list" type="id" />
+    <item name="youtube_logo" type="id" />
+    <item name="modern_miniplayer_close" type="id" />
 </resources>

@@ -102,6 +102,39 @@ adb shell input tap $((W / 2)) $((H * 22 / 100)); sleep 5; screenshot next
 expect_seen "www.youtube.com/shorts/two" "the next one opened" "site=youtube.com page=VIDEO player=CLOSE_NEXT"
 expect_page www.youtube.com/shorts/one "and was closed"
 
+# YouTube is the only guarded app in this image, so the app as a whole is the third choice.
+whole() { # whole <place across the screen in sixths>
+  adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 4
+  adb logcat -c; adb shell input tap $((W * $1 / 6)) $((H * 84 / 100)); sleep 2; screenshot choice
+}
+note "YouTube only for searching"
+whole 3; if service_log | grep -q "onlySearch=true"; then ok "it is set"; else bad "it is not set"; fi
+offers() { home; start; open https://m.youtube.com/ 4; swipe 500; sleep 5; }
+steady offers
+if service_log | grep -q "back to the top"; then ok "the home page does not scroll"; else bad "the home page scrolls"; fi
+expect_top "it is at the top"
+results() {
+  home; start; open "https://m.youtube.com/results?search_query=dort" 4; swipe 500; swipe 500; sleep 1
+  early=$(service_log | grep -c "back to the top")
+  for _ in 1 2 3 4 5 6 7 8 9; do service_log | grep -q "back to the top" && break; swipe; done
+  sleep 6
+}
+steady results; screenshot results
+if (( early )); then bad "the results do not scroll"; else ok "the results scroll"; fi
+if service_log | grep -q "back to the top"; then ok "and end after a while"; else bad "the results are endless"; fi
+
+note "YouTube closed as a whole"
+home; start; open "https://m.youtube.com/watch?v=abc" 6
+whole 5; if service_log | grep -q "closed=\[youtube.com\]"; then ok "it is set"; else bad "it is not set"; fi
+adb shell input keyevent KEYCODE_HOME; sleep 2; start
+adb shell monkey -p $CHROME -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8; screenshot tabs
+if service_log | grep -q "going back: tab_switcher_button"; then ok "Chrome shows its tabs instead of the page"; else bad "the page left open was not recognised"; fi
+if adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q $CHROME; then ok "and can be used"; else bad "Chrome was left"; fi
+fromlink() { home; start; open "https://www.noviny.test/pred" 7; open "https://m.youtube.com/watch?v=abc" 7; }
+steady fromlink; screenshot closed-site
+if service_log | grep -q "going back"; then ok "a link does not open it"; else bad "a link opens it"; fi
+if [[ $(shown) == m.youtube.com* ]]; then bad "it is still on screen"; else ok "it is gone"; fi
+
 note "TikTok"
 tiktok() { home; start; open https://www.noviny.test/potom 7; open https://www.tiktok.com/foryou 7; }
 steady tiktok

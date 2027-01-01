@@ -45,4 +45,8 @@ data class Rules(
     val ninegagFeed: Feed = Feed.SHORT,
     /** The same rules for the same sites in a browser, and TikTok there. */
     val web: Boolean = true,
+    /** Sites, such as "youtube.com", whose apps are closed as a whole. In a browser only with [web]. */
+    val closed: Set<String> = emptySet(),
+    /** YouTube only for what the user searched for, see [OnlySearch]. Stronger than [shorts] and [youtubeFeed]. */
+    val onlySearch: Boolean = false,
 )

@@ -2,6 +2,7 @@ package cz.antiscrol.fakeyoutube
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -18,27 +19,60 @@ import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 
 /**
- * A feed with a shelf of Shorts, a bottom bar, a Shorts player that swipes like the real one and
- * a regular video. Every change of screen goes to logcat, where the smoke test reads it.
+ * A feed with a shelf of Shorts, a bottom bar, a search, a Shorts player that swipes like the real one and
+ * a regular video, which Back only makes small. Every change of screen goes to logcat, where the smoke test reads it.
  */
 class FakeActivity : Activity() {
     private lateinit var results: RecyclerView
     private lateinit var reels: RecyclerView
     private lateinit var watch: LinearLayout
+    private lateinit var home: LinearLayout
+    private lateinit var search: LinearLayout
+    private lateinit var small: FrameLayout
+    private val tabs = mutableListOf<View>()
+    private var smallWindow = false
     private var page = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this).apply { fitsSystemWindows = true }
-        val home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         home.addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
         results = RecyclerView(this).apply {
             id = R.id.results
             layoutManager = LinearLayoutManager(context)
             adapter = Rows(60) { feedRow(it) }
+            report("home")
         }
         home.addView(results, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         root.addView(home, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = dp(56) })
+
+        search = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            val arrow = TextView(context).apply { text = "  <  dort"; textSize = 20f; contentDescription = "Přejít nahoru"; setOnClickListener { onBackPressed() } }
+            addView(arrow, LinearLayout.LayoutParams(dp(90), dp(56)))
+            addView(
+                RecyclerView(context).apply {
+                    id = R.id.results
+                    layoutManager = LinearLayoutManager(context)
+                    adapter = Rows(60) { videoRow("Nalezené video $it") }
+                    report("search")
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f),
+            )
+        }
+        root.addView(search, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = dp(56) })
+
+        small = FrameLayout(this).apply {
+            visibility = View.GONE
+            addView(block(0xFF222222.toInt(), "Small", Color.WHITE).apply { id = R.id.watch_player; setOnClickListener { openWatch() } }, FrameLayout.LayoutParams(dp(160), dp(70)))
+            addView(
+                block(Color.WHITE, "X", Color.BLACK).apply { id = R.id.modern_miniplayer_close; setOnClickListener { this@FakeActivity.small.visibility = View.GONE; say("small player closed") } },
+                FrameLayout.LayoutParams(dp(50), dp(70), Gravity.END),
+            )
+        }
+        root.addView(small, FrameLayout.LayoutParams(dp(210), dp(70), Gravity.BOTTOM or Gravity.END).apply { bottomMargin = dp(64) })
 
         watch = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -51,6 +85,7 @@ class FakeActivity : Activity() {
                     id = R.id.watch_list
                     layoutManager = LinearLayoutManager(context)
                     adapter = Rows(30) { videoRow("Další video $it") }
+                    report("watch")
                 },
                 LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f),
             )
@@ -101,17 +136,38 @@ class FakeActivity : Activity() {
 
     /** --ez short true stands for a link; YouTube, too, goes straight to the player. */
     private fun handle(intent: Intent) {
-        if (intent.getBooleanExtra("short", false)) openReels() else if (reels.visibility != View.VISIBLE) say("screen=home")
+        if (intent.getBooleanExtra("short", false)) openReels() else if (reels.visibility != View.VISIBLE) say("screen=${under()}")
+        // Like a video that goes on in a small window when the app is left.
+        smallWindow = intent.getBooleanExtra("small", false)
         if (intent.getBooleanExtra("dialog", false)) showDialog()
+    }
+
+    override fun onUserLeaveHint() {
+        if (smallWindow) say("small window=${enterPictureInPictureMode(PictureInPictureParams.Builder().build())}")
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
-            reels.visibility == View.VISIBLE -> { reels.visibility = View.GONE; say("screen=home") }
-            watch.visibility == View.VISIBLE -> { watch.visibility = View.GONE; say("screen=home") }
+            reels.visibility == View.VISIBLE -> { reels.visibility = View.GONE; say("screen=${under()}") }
+            watch.visibility == View.VISIBLE -> { watch.visibility = View.GONE; small.visibility = View.VISIBLE; say("screen=${under()}") }
+            search.visibility == View.VISIBLE -> { search.visibility = View.GONE; home.visibility = View.VISIBLE; say("screen=home") }
             else -> { say("screen=left"); super.onBackPressed() }
         }
+    }
+
+    private fun under() = if (search.visibility == View.VISIBLE) "search" else "home"
+
+    private fun openWatch() {
+        small.visibility = View.GONE
+        watch.visibility = View.VISIBLE
+        say("screen=watch")
+    }
+
+    private fun openSearch() {
+        home.visibility = View.GONE
+        search.visibility = View.VISIBLE
+        say("screen=search")
     }
 
     private fun openReels() {
@@ -138,10 +194,7 @@ class FakeActivity : Activity() {
     private fun videoRow(title: String) = block(0xFFDDE3EA.toInt(), title, Color.BLACK).apply {
         contentDescription = "$title - 12 minut - Kanál - 1 tis. zhlédnutí - přehrát video"
         layoutParams = ViewGroup.MarginLayoutParams(MATCH_PARENT, dp(230)).apply { bottomMargin = dp(10) }
-        setOnClickListener {
-            watch.visibility = View.VISIBLE
-            say("screen=watch")
-        }
+        setOnClickListener { openWatch() }
     }
 
     private fun shelf() = LinearLayout(this).apply {
@@ -161,12 +214,24 @@ class FakeActivity : Activity() {
         addView(row)
     }
 
-    private fun header() = TextView(this).apply {
-        text = "  Test feed"
-        textSize = 20f
-        setTextColor(Color.BLACK)
-        gravity = Gravity.CENTER_VERTICAL
+    private fun header() = LinearLayout(this).apply {
+        val title = TextView(context).apply {
+            id = R.id.youtube_logo
+            text = "  Test feed"
+            textSize = 20f
+            setTextColor(Color.BLACK)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addView(title, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        addView(block(Color.WHITE, "?", Color.BLACK).apply { contentDescription = "Hledat"; setOnClickListener { openSearch() } }, LinearLayout.LayoutParams(dp(80), MATCH_PARENT))
     }
+
+    /** Says where the list has stopped. */
+    private fun RecyclerView.report(name: String) = addOnScrollListener(object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(view: RecyclerView, state: Int) {
+            if (state == RecyclerView.SCROLL_STATE_IDLE) say("list=$name at=${(layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()}")
+        }
+    })
 
     private fun bottomBar() = LinearLayout(this).apply {
         id = R.id.pivot_bar
@@ -178,8 +243,15 @@ class FakeActivity : Activity() {
                 setTextColor(Color.BLACK)
                 gravity = Gravity.CENTER
                 contentDescription = name
-                setOnClickListener { if (name == "Shorts") openReels() }
+                isSelected = name == "Domů"
+                setOnClickListener {
+                    if (name == "Shorts") return@setOnClickListener openReels()
+                    for (tab in tabs) tab.isSelected = tab === it
+                    results.scrollToPosition(0)
+                    say("tab=$name")
+                }
             }
+            tabs += item
             addView(item, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         }
     }

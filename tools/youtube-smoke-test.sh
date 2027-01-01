@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Emulator test of AntiScrol, run by CI:
-#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|lock|strict|restart*>
+#   tools/youtube-smoke-test.sh <folder with APKs> <youtube|instagram|social|switches|closed|lock|strict|restart*>
 #
 # The stand-in apps have the package names and view ids of the real ones, so the real
 # service runs against them unchanged. What they cannot show is a change inside the real apps.
@@ -445,7 +445,7 @@ adb shell am start -n $PKG/.MainActivity > /dev/null; sleep 3; screenshot setup-
 expect_no_crash "debug build"
 
 fi
-if [[ $PART == lock || $PART == strict ]]; then # ------------------------------------------------------------
+if [[ $PART == closed || $PART == lock || $PART == strict ]]; then # ------------------------------------------------------------
 
 # Finger is a second accessibility service, in the stand-in: it finds things by their text.
 finger()  { adb logcat -c -b main; adb shell "am broadcast -a cz.antiscrol.FINGER --es text '$1' $2" > /dev/null; sleep 1; adb logcat -d -s Finger:I | grep -v '^-----' | tail -1; }
@@ -471,6 +471,73 @@ admin()     { adb shell dumpsys device_policy | grep -q "$PKG/.*LockAdmin"; }
 # Android hides this button from accessibility services, so it is tapped by its place.
 activate()  { screenshot admin-question; tap $((W / 4)) $((H * 57 / 100)); sleep 2; }
 installed() { adb shell pm list packages "$PKG" | grep -q "package:$PKG"; }
+
+fi
+if [[ $PART == closed ]]; then # ------------------------------------------------------------
+APP=$YT
+# Then the choices of YouTube are the only ones in our settings.
+for app in $IG $FB $X $LI; do adb uninstall $app > /dev/null; done
+
+note "YouTube only for searching"
+ours; press "Jen hledat"; sleep 1; screenshot only-search
+expect_log "onlySearch=true" "the choice reached the service"
+open_feed; clear_log; swipe 70 40 400; sleep 3; screenshot search-home
+expect_log "back to the top" "the home page does not scroll"; expect_at_top home
+tap $((W * 7 / 10)) $TAB_Y; sleep 1; expect_seen "tab=Odběry" "another tab is open"
+clear_log; swipe 70 40 400; sleep 3
+expect_log "back to the top" "it does not scroll either"; expect_at_top home
+clear_log; tap $((W / 2)) $VIDEO_Y; sleep 4
+expect_seen "screen=watch" "an offered video opened"
+expect_screen "screen=home" "and was closed"
+expect_seen "small player closed" "the small player, too"
+expect_in_front "after an offered video"
+clear_log; tap $((W - $(dp 40))) $(at 28); sleep 2; screenshot search-results
+expect_screen "screen=search" "searching works"
+swipe 70 40 400; sleep 2; expect_no_log "back to the top" "the results scroll"
+until_pulled
+far=$(fake_log | grep -oE 'list=search at=[0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -1)
+sleep 4; expect_at_top search
+if (( ${far:-0} >= 4 && ${far:-0} <= 25 )); then ok "the furthest video on top was number $far"; else bad "the furthest video on top was number ${far:-none}"; fi
+clear_log; tap $((W / 2)) $(at 170); sleep 5; screenshot search-video
+expect_screen "screen=watch" "the found video plays"
+expect_no_log "going back" "nobody touches it"
+clear_log; swipe 80 50 400; sleep 3
+expect_log "back to the top" "videos under it do not scroll"; expect_at_top watch
+expect_not_seen "screen=" "it still plays"
+tap $((W / 2)) $(at 350); sleep 4
+expect_seen "screen=watch" "one of them was tapped"
+expect_screen "screen=search" "and closed"
+tap $((W / 2)) $(at 170); sleep 3; adb shell input keyevent KEYCODE_BACK; sleep 2
+expect_screen "screen=search" "a found video made small"
+clear_log; tap $((W - $(dp 130))) $(( ${NAV:-$H} - $(dp 99) )); sleep 4; screenshot search-large
+expect_screen "screen=watch" "may be made large again"
+open_link; expect_screen "screen=reel page=0" "a Short from a link plays"
+adb shell input keyevent KEYCODE_BACK; sleep 2; clear_log; tap $((W / 4)) $SHORT_Y; sleep 3
+expect_screen "screen=home" "another one does not"
+
+note "a closed app"
+closed() { # closed <how it was opened>
+  sleep 5; if in_front | grep -q "$APP"; then bad "still open: $1"; else ok "closed: $1"; fi
+  expect_log "closing $APP" "by us"
+}
+ours; clear_log; press "Zavírat"; sleep 1; screenshot closed-choice
+expect_log "closed=[youtube.com]" "the choice reached the service"
+expect_log "onlySearch=false" "instead of the other one"
+adb shell input keyevent KEYCODE_HOME; sleep 2; clear_log; return_to_app; closed "from the home screen"; screenshot closed
+other_app; clear_log; send_link; closed "by a link"
+clear_log; fake "--ez small true"; sleep 5; screenshot closed-small
+expect_seen "small window=true" "it tried to stay in a small window"
+if adb shell dumpsys activity activities | grep -qi "mode=pinned"; then bad "the small window stayed"; else ok "the small window is gone"; fi
+sleep 3; clear_log; other_app; if in_front | grep -q "$APP"; then bad "it came back"; else ok "another app opens after it"; fi
+expect_no_log "closing" "and is left alone"
+ours; press "Pouštět"; sleep 1; expect_log "closed=[]" "it can be opened again"
+open_feed; sleep 2; expect_in_front "opened again"
+
+note "the lock holds it closed"
+ours; press "Zavírat"; press "5 minut"; press "Zamknout na 5 minut"; press "Zamknout"; sleep 2; activate
+still_locked "it is locked"; ours; screenshot closed-locked; expect_text "Test feed" "the locked screen names it"
+adb shell input keyevent KEYCODE_HOME; sleep 2; clear_log; return_to_app; closed "while locked"
+expect_no_crash "closed"
 
 fi
 if [[ $PART == lock ]]; then # ------------------------------------------------------------

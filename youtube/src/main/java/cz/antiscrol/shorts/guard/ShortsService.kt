@@ -24,6 +24,7 @@ import cz.antiscrol.shorts.R
 import cz.antiscrol.shorts.core.App
 import cz.antiscrol.shorts.core.AppGuard
 import cz.antiscrol.shorts.core.Move
+import cz.antiscrol.shorts.core.Rules
 import cz.antiscrol.shorts.core.Scroll
 import cz.antiscrol.shorts.core.SelfGuard
 import cz.antiscrol.shorts.core.inWords
@@ -46,6 +47,7 @@ class ShortsService : AccessibilityService() {
 
     /** Only the apps that are switched on. */
     private var guards: Map<String, AppGuard> = emptyMap()
+    private var rules = Rules()
     private var launchers: Set<String> = emptySet()
     private var keyboards: Set<String> = emptySet()
 
@@ -151,7 +153,7 @@ class ShortsService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun applyPrefs() {
-        val rules = prefs.rules
+        rules = prefs.rules
         val left = locks.left()
         locked = left > 0
         guards = Guarded.guards(rules) + if (locked) Guarded.SETTINGS.associateWith { SelfGuard(getString(R.string.app_name)) } else emptyMap()
@@ -185,7 +187,7 @@ class ShortsService : AccessibilityService() {
     // ------------------------------------------------------------------ events
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (guards.isEmpty()) return
+        if (guards.isEmpty() && rules.closed.isEmpty()) return
         val name = event.packageName?.toString()
         val guard = current?.takeIf { it == name }?.let(guards::get)
         // A playing video changes its content all the time; nothing opens from that alone.
@@ -194,7 +196,9 @@ class ShortsService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (locked) checkLock()
                 if (locked && name == "android") watchChooser()
-                if (name != null && !isOnlyPictureInPicture(name)) onFront(name)
+                if (name != null) {
+                    if (!isOnlyPictureInPicture(name)) onFront(name) else if (name !in guards) close(name)
+                }
                 if (current != null) lookSoon()
             }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> if (current != null) lookSoon()
@@ -213,7 +217,7 @@ class ShortsService : AccessibilityService() {
     }
 
     private fun isOnlyPictureInPicture(name: String): Boolean =
-        name in guards && LiveUi.of(name, windows) == null &&
+        (name in guards || shut.has(name, rules, locked = false)) && LiveUi.of(name, windows) == null &&
             windows.any { it.isInPictureInPictureMode && it.root?.packageName?.toString() == name }
 
     private fun onFront(name: String) {
@@ -223,7 +227,7 @@ class ShortsService : AccessibilityService() {
             packageName, in launchers -> App.LAUNCHER
             else -> App.OTHER
         }
-        if (locked && name !in guards && shut.has(name, prefs.rules)) close(name)
+        if (name !in guards && shut.has(name, rules, locked)) close(name)
         for ((app, guard) in guards) guard.onForeground(if (app == name) App.HERE else kind, now())
         val entered = name.takeIf { it in guards }
         if (entered == current) return
@@ -358,20 +362,26 @@ class ShortsService : AccessibilityService() {
      * opening. So this looks for a while and presses only when the app is really there.
      */
     private fun continueClosing() {
-        val app = closing?.takeIf { locked } ?: return
+        val app = closing?.takeIf { shut.has(it, rules, locked) } ?: return
         if (Build.VERSION.SDK_INT >= 33) clearCache()
         if (LiveUi.of(app, windows) != null) {
             log("closing $app, look $closeLooks")
             performGlobalAction(GLOBAL_ACTION_HOME)
-            tellAboutLock("${shut.title(app) ?: "Tahle aplikace"}: zavřeno zámkem.")
+            val title = shut.title(app) ?: "Tahle aplikace"
+            if (shut.has(app, rules, locked = false)) tell("$title: celá aplikace je zavřená.") else tellAboutLock("$title: zavřeno zámkem.")
         }
+        // Home may leave a playing video in a small window.
+        windows.filter { it.isInPictureInPictureMode }.mapNotNull { it.root }.filter { it.packageName?.toString() == app }
+            .forEach { log("closing its small window: ${it.performAction(AccessibilityNodeInfo.ACTION_DISMISS)}") }
         if (closeLooks++ < CLOSE_LOOKS) main.postDelayed(closeStep, CLOSE_LOOK_MS) else closing = null
     }
 
-    private fun tellAboutLock(what: String) {
+    private fun tellAboutLock(what: String) = tell("$what Odemkne se za ${inWords(locks.left())}.")
+
+    private fun tell(what: String) {
         if (toldAt != 0L && now() - toldAt < TELL_EVERY_MS) return
         toldAt = now()
-        Toast.makeText(this, "$what Odemkne se za ${inWords(locks.left())}.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, what, Toast.LENGTH_LONG).show()
     }
 
     /** Presses only while the unwanted screen is really there: one Back too many would leave the app. */
@@ -390,7 +400,7 @@ class ShortsService : AccessibilityService() {
                 log("still there after $steps×, going home")
                 stopLeaving()
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                if (app !in Guarded.SETTINGS) Toast.makeText(this, "Video nešlo zavřít, proto se zavřela celá aplikace.", Toast.LENGTH_LONG).show()
+                if (app !in Guarded.SETTINGS) Toast.makeText(this, "Jinak to zavřít nešlo, proto se zavřela celá aplikace.", Toast.LENGTH_LONG).show()
                 return
             }
             // The app's button first; Back when that does not help.

@@ -2,9 +2,11 @@ package cz.antiscrol.shorts.core
 
 /**
  * One Short from a link always plays. What happens to those opened inside YouTube is up to [shorts].
- * The home page may have a [Leash].
+ * The home page may have a [Leash]. With [onlySearch] nothing can be browsed and no other Shorts play.
  */
-class YouTubeGuard(private val shorts: Shorts = Shorts.NONE, feed: Feed = Feed.FREE) : AppGuard {
+class YouTubeGuard(shorts: Shorts = Shorts.NONE, feed: Feed = Feed.FREE, onlySearch: Boolean = false) : AppGuard {
+    private val shorts = if (onlySearch) Shorts.NONE else shorts
+    private val search = if (onlySearch) OnlySearch() else null
     private val player = ShortsGuard()
     private val home = HomeFeed(feed)
     private var last = Verdict.NONE
@@ -18,6 +20,7 @@ class YouTubeGuard(private val shorts: Shorts = Shorts.NONE, feed: Feed = Feed.F
 
     override fun onForeground(app: App, now: Long) {
         player.onForeground(app, now)
+        search?.onForeground(app, now)
         if (front != app) browsingSince = null
         front = app
     }
@@ -34,16 +37,17 @@ class YouTubeGuard(private val shorts: Shorts = Shorts.NONE, feed: Feed = Feed.F
         } else {
             tabAt = null
         }
+        search?.onTap(label, now)
         onTouch()
     }
 
     override fun look(ui: Ui, now: Long): Move? {
-        home.look(ui)
+        if (search == null) home.look(ui)
         if (shorts == Shorts.FREE) return null
-        val visible = stillThere(ui)
+        val visible = isShort(ui)
         last = player.onPlayer(visible, now, invited = shorts == Shorts.ONE && isChosen(now))
         if (!visible && browsingSince == null) browsingSince = now
-        return back(last)
+        return back(last) ?: if (visible) null else search?.look(ui, now)
     }
 
     /** Come across and tapped, not served by the Shorts button or by YouTube starting where it was left. */
@@ -58,14 +62,16 @@ class YouTubeGuard(private val shorts: Shorts = Shorts.NONE, feed: Feed = Feed.F
             return back(player.onPlayerScroll(scroll.dy, scroll.from, scroll.to, scroll.box.height, now))
         }
         if ((scroll.dy ?: 0) != 0) player.onTouch()
-        return home.onScroll(scroll, ui)
+        return if (search != null) search.onScroll(scroll, ui) else home.onScroll(scroll, ui)
     }
 
-    override fun atTop() = home.atTop()
+    override fun atTop() = search?.atTop() ?: home.atTop()
 
-    override fun stillThere(ui: Ui) = PLAYER_IDS.any(ui::fullScreen)
+    override fun stillThere(ui: Ui) = isShort(ui) || search?.isUnwanted(ui) == true
 
-    override fun describe() = "player=$last $home"
+    override fun describe() = "player=$last ${search ?: home}"
+
+    private fun isShort(ui: Ui) = PLAYER_IDS.any(ui::fullScreen)
 
     private fun back(verdict: Verdict) =
         if (verdict == Verdict.CLOSE_INSIDE || verdict == Verdict.CLOSE_NEXT) Move.BACK else null
